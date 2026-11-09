@@ -1,0 +1,32 @@
+using UnityEngine;
+using Unity.Cinemachine;
+
+namespace SunShift
+{
+    // Input only. Cinemachine owns all camera position, rotation, damping and blending.
+    public sealed class SunShiftCityCamera : MonoBehaviour
+    {
+        public CinemachineCamera followCamera;
+        public CinemachineCamera overviewCamera;
+        public float playSize=15;
+        public float overviewSize=44;
+        public bool overview;
+        void Start(){overview=false;Apply();}
+        void Update()
+        {
+            if(Input.GetKeyDown(KeyCode.Tab))overview=!overview;
+            float wheel=Input.GetAxis("Mouse ScrollWheel");
+            if(overview)overviewSize=Mathf.Clamp(overviewSize-wheel*15,25,55);
+            else playSize=Mathf.Clamp(playSize-wheel*12,9,24);
+            Apply();
+        }
+        public void Apply()
+        {
+            if(followCamera==null||overviewCamera==null)return;
+            followCamera.Priority=overview?10:20;
+            overviewCamera.Priority=overview?20:10;
+            followCamera.Lens.OrthographicSize=playSize;
+            overviewCamera.Lens.OrthographicSize=overviewSize;
+        }
+    }
+}

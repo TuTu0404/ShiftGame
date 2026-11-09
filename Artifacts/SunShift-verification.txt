@@ -1,0 +1,1 @@
+PASS: 26 registered building casters, shaded spawn, 24m boulevard traversal, building blocking, shade boundary and 360-degree wrap. City is an exploration blockout, not a completed puzzle sequence.
