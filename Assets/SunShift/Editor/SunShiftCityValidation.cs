@@ -19,7 +19,9 @@ namespace SunShift.Editor
             game.Restart();for(int i=0;i<240;i++)game.StepMovement(Vector3.back,.02f);
             if(!game.IsSupported(game.playerPosition))throw new Exception("City shade boundary leaked");
             game.Restart();game.TrySetSun(-1);game.TrySetSun(361);
-            if(Mathf.Abs(game.sunAngle-1)>.01f)throw new Exception("City sun wrap failed");
+            if(game.limitSunAngle)
+            { if(Mathf.Abs(game.sunAngle-game.sunAngleMax)>.01f)throw new Exception("City sun clamp failed"); }
+            else if(Mathf.Abs(game.sunAngle-1)>.01f)throw new Exception("City sun wrap failed");
             game.Restart();return "PASS: 26 registered building casters, shaded spawn, 24m boulevard traversal, building blocking, shade boundary and 360-degree wrap. City is an exploration blockout, not a completed puzzle sequence.";
         }
         static void WalkTo(SunShiftPrototype game, Vector3 target)

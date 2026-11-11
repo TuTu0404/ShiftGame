@@ -3436,6 +3436,10 @@ MonoBehaviour:
   playerPosition: {x: -28, y: 0, z: 0}
   shadowEdgeInset: 0.12
   sunBlocked: 0
+  limitSunAngle: 0
+  sunAngleMin: -90
+  sunAngleMax: 90
+  sunAtLimit: 0
 --- !u!4 &1679474058
 Transform:
   m_ObjectHideFlags: 0

@@ -26,6 +26,12 @@ namespace SunShift
         GUIStyle hintStyle;
         public float shadowEdgeInset = .12f;
         public bool sunBlocked;
+        [Header("Sun limit")]
+        [Tooltip("Clamp the sun's heading instead of allowing a full 360 turn.")]
+        public bool limitSunAngle;
+        [Range(-180,360)] public float sunAngleMin = -90;
+        [Range(-180,360)] public float sunAngleMax = 90;
+        public bool sunAtLimit;
 
         void Start()
         {
@@ -33,8 +39,16 @@ namespace SunShift
             { Debug.LogError("Sun Shift: scene references are incomplete.",this); enabled=false; return; }
             if(shadowPipeline!=null)
             {previousPipeline=QualitySettings.renderPipeline;QualitySettings.renderPipeline=shadowPipeline;pipelineOverridden=true;}
-            Physics.SyncTransforms();SetSun(sunAngle);ResetToSpawn();
+            Physics.SyncTransforms();SetSun(sunAngle);StartAtAuthoredPosition();
             if(!IsSupported(playerPosition))Debug.LogError("Sun Shift spawn must be inside the shadow.",this);
+        }
+        // A saved playerPosition is the authored start point. Without this the scene would snap
+        // the actor back to the spawn anchor on every play, discarding the inspector value.
+        void StartAtAuthoredPosition()
+        {
+            if(!TryGround(playerPosition,out var hit)){ResetToSpawn();return;}
+            playerPosition=hit.point;
+            if(actor!=null)actor.position=playerPosition;
         }
         void OnDestroy()
         {
@@ -42,17 +56,30 @@ namespace SunShift
         }
         public void SetSun(float degrees)
         {
-            sunAngle=Mathf.Repeat(degrees,360f);
+            // A limited sun never wraps, so the clamp reads as a hard stop at each edge.
+            sunAngle=limitSunAngle?Mathf.Clamp(degrees,sunAngleMin,sunAngleMax):Mathf.Repeat(degrees,360f);
             float a=sunAngle*Mathf.Deg2Rad;
             Vector2 direction=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
             if(sunlight!=null) sunlight.transform.rotation=Quaternion.LookRotation(new Vector3(direction.x,-Mathf.Tan(sunElevation*Mathf.Deg2Rad),direction.y));
+        }
+        // Collider.Raycast may skip trigger colliders, but a trigger must still read as a solid
+        // shadow caster shape. Those fall back to a query that explicitly includes triggers.
+        static bool Hits(Collider c,Ray ray,float maxDistance,out RaycastHit hit)
+        {
+            hit=default;
+            if(!c.isTrigger)return c.Raycast(ray,out hit,maxDistance);
+            var hits=Physics.RaycastAll(ray,maxDistance,~0,QueryTriggerInteraction.Collide);
+            float best=float.MaxValue;bool found=false;
+            for(int i=0;i<hits.Length;i++)
+                if(hits[i].collider==c&&hits[i].distance<best){best=hits[i].distance;hit=hits[i];found=true;}
+            return found;
         }
         public bool TryGround(Vector3 position,out RaycastHit nearest)
         {
             nearest=default;float distance=float.MaxValue;bool found=false;
             var ray=new Ray(new Vector3(position.x,40,position.z),Vector3.down);
             foreach(var c in groundSurfaces)
-                if(c!=null&&c.enabled&&c.gameObject.activeInHierarchy&&c.Raycast(ray,out var hit,80)&&hit.distance<distance)
+                if(c!=null&&c.enabled&&c.gameObject.activeInHierarchy&&Hits(c,ray,80,out var hit)&&hit.distance<distance)
                 {nearest=hit;distance=hit.distance;found=true;}
             return found;
         }
@@ -65,7 +92,7 @@ namespace SunShift
             {
                 if(c==null||!c.enabled||!c.gameObject.activeInHierarchy)continue;
                 var r=c.GetComponent<Renderer>();
-                if(r!=null&&r.enabled&&r.shadowCastingMode!=ShadowCastingMode.Off&&c.Raycast(ray,out _,200))return true;
+                if(r!=null&&r.enabled&&r.shadowCastingMode!=ShadowCastingMode.Off&&Hits(c,ray,200,out _))return true;
             }
             return false;
         }
@@ -79,9 +106,16 @@ namespace SunShift
         // Do not allow turning the light to strand the stationary character outside its shadow.
         public void TrySetSun(float target)
         {
+            sunBlocked=false;sunAtLimit=false;
+            if(limitSunAngle)
+            {
+                float clamped=Mathf.Clamp(target,sunAngleMin,sunAngleMax);
+                if(Mathf.Abs(clamped-target)>.001f)sunAtLimit=true;
+                target=clamped;
+            }
             // Keep the signed requested travel separate from the wrapped display angle.
             // Comparing the wrapped angle with target would loop at 0/360.
-            float remaining=target-sunAngle;sunBlocked=false;
+            float remaining=target-sunAngle;
             while(Mathf.Abs(remaining)>.001f)
             {
                 float step=Mathf.Clamp(remaining,-.5f,.5f);
@@ -94,8 +128,9 @@ namespace SunShift
         {
             if(!TryGround(next,out var ground))return false;
             next.y=ground.point.y;
+            // Triggers keep casting shade but stop being solid: the player may walk through them.
             foreach(var obstacle in shadowCasters)
-                if(obstacle!=null&&obstacle.enabled&&obstacle.gameObject.activeInHierarchy&&
+                if(obstacle!=null&&obstacle.enabled&&obstacle.gameObject.activeInHierarchy&&!obstacle.isTrigger&&
                     Vector3.Distance(obstacle.ClosestPoint(next+Vector3.up*.55f),next+Vector3.up*.55f)<.23f)return false;
             if(!IsSupported(next))return false;
             playerPosition=next;return true;
@@ -127,14 +162,15 @@ namespace SunShift
             Vector3 right=Vector3.ProjectOnPlane(view.transform.right,Vector3.up).normalized;
             StepMovement(right*Input.GetAxisRaw("Horizontal")+forward*Input.GetAxisRaw("Vertical"),Time.deltaTime);
             float turn=(Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0);
-            if(turn!=0)TrySetSun(sunAngle+turn*30*Time.deltaTime);else sunBlocked=false;
+            if(turn!=0)TrySetSun(sunAngle+turn*30*Time.deltaTime);else{sunBlocked=false;sunAtLimit=false;}
             actor.position=playerPosition;
         }
         void OnGUI()
         {
             if(!Application.isPlaying||!enabled)return;
             if(hintStyle==null)hintStyle=new GUIStyle(GUI.skin.label){fontSize=14,alignment=TextAnchor.MiddleCenter};
-            string hint=sunBlocked?"Shadow edge  ·  Move with the shadow":"WASD  Move     Q / E  Sun     Scroll  Zoom     Tab  Map";
+            string hint=sunBlocked?"Shadow edge  ·  Move with the shadow":
+                sunAtLimit?"Sun limit reached  ·  Turn back":"WASD  Move     Q / E  Sun     Scroll  Zoom     Tab  Map";
             Rect rect=new Rect(0,Screen.height-38,Screen.width,26);
             hintStyle.normal.textColor=new Color(0,0,0,.7f);GUI.Label(new Rect(rect.x+1,rect.y+1,rect.width,rect.height),hint,hintStyle);
             hintStyle.normal.textColor=new Color(1,1,1,.8f);GUI.Label(rect,hint,hintStyle);
