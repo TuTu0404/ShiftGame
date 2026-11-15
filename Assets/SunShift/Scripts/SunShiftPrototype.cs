@@ -32,6 +32,8 @@ namespace SunShift
         [Range(-180,360)] public float sunAngleMin = -90;
         [Range(-180,360)] public float sunAngleMax = 90;
         public bool sunAtLimit;
+        [Tooltip("Owned by the sewer: movement is suspended while the player is under a lid.")]
+        public bool movementLocked;
 
         void Start()
         {
@@ -96,7 +98,7 @@ namespace SunShift
             }
             return false;
         }
-        bool PointInShadow(Vector3 p) => TryGround(p,out var hit) && IsInSunShadow(hit.point);
+        public bool PointInShadow(Vector3 p) => TryGround(p,out var hit) && IsInSunShadow(hit.point);
         public bool IsSupported(Vector3 p)
         {
             return PointInShadow(p) && PointInShadow(p+Vector3.right*shadowEdgeInset) &&
@@ -104,6 +106,8 @@ namespace SunShift
                 PointInShadow(p-Vector3.forward*shadowEdgeInset);
         }
         // Do not allow turning the light to strand the stationary character outside its shadow.
+        // Under a sewer cover the player is sheltered, so the sun is free to steer anywhere from
+        // there: the cover itself has to land in shade before they can climb back out.
         public void TrySetSun(float target)
         {
             sunBlocked=false;sunAtLimit=false;
@@ -120,7 +124,8 @@ namespace SunShift
             {
                 float step=Mathf.Clamp(remaining,-.5f,.5f);
                 float previous=sunAngle;SetSun(previous+step);
-                if(!IsSupported(playerPosition)){SetSun(previous);sunBlocked=true;break;}
+                // Sheltered by the sewer cover: the player's own footprint no longer caps the sun.
+                if(!movementLocked&&!IsSupported(playerPosition)){SetSun(previous);sunBlocked=true;break;}
                 remaining-=step;
             }
         }
@@ -158,11 +163,15 @@ namespace SunShift
         void Update()
         {
             if(actor==null)return;
-            Vector3 forward=Vector3.ProjectOnPlane(view.transform.forward,Vector3.up).normalized;
-            Vector3 right=Vector3.ProjectOnPlane(view.transform.right,Vector3.up).normalized;
-            StepMovement(right*Input.GetAxisRaw("Horizontal")+forward*Input.GetAxisRaw("Vertical"),Time.deltaTime);
+            // The sun stays steerable even while the player is hiding under a manhole.
             float turn=(Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0);
             if(turn!=0)TrySetSun(sunAngle+turn*30*Time.deltaTime);else{sunBlocked=false;sunAtLimit=false;}
+            if(!movementLocked)
+            {
+                Vector3 forward=Vector3.ProjectOnPlane(view.transform.forward,Vector3.up).normalized;
+                Vector3 right=Vector3.ProjectOnPlane(view.transform.right,Vector3.up).normalized;
+                StepMovement(right*Input.GetAxisRaw("Horizontal")+forward*Input.GetAxisRaw("Vertical"),Time.deltaTime);
+            }
             actor.position=playerPosition;
         }
         void OnGUI()
