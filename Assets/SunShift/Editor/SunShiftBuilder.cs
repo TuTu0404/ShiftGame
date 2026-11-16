@@ -22,15 +22,16 @@ namespace SunShift.Editor
             white=Mat("City White Massing",new Color(.87f,.87f,.87f));grey=Mat("City Block Ground",new Color(.63f,.64f,.65f));accent=Mat("Blockout Player",new Color(.12f,.42f,.62f));
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var systems=Group("00_GAMEPLAY");var ground=Group("01_STREETS_AND_PLAZA");var blocks=Group("02_CITY_BLOCKS");var anchors=Group("03_SPAWN");var player=Group("04_PLAYER");var lights=Group("05_LIGHTING_AND_CAMERA");
-            var game=systems.gameObject.AddComponent<SunShiftPrototype>();
-            var baseFloor=Box("Street_Ground_76x60m",ground,new Vector3(0,-.3f,0),new Vector3(76,.6f,60),checker,false);game.groundSurfaces.Add(baseFloor.GetComponent<Collider>());
-            var plaza=Box("Central_Plaza_12x10m",ground,new Vector3(0,.015f,0),new Vector3(12,.03f,10),grey,false);game.groundSurfaces.Add(plaza.GetComponent<Collider>());
+            ShadowSceneRegistration.EnsureLayers();
+            var game=systems.gameObject.AddComponent<SunShiftPrototype>();game.groundMask=LayerMask.GetMask(ShadowSceneRegistration.GroundLayer);game.shadowMask=LayerMask.GetMask(ShadowSceneRegistration.ShadowLayer);
+            var baseFloor=Box("Street_Ground_76x60m",ground,new Vector3(0,-.3f,0),new Vector3(76,.6f,60),checker,false);baseFloor.layer=LayerMask.NameToLayer(ShadowSceneRegistration.GroundLayer);
+            var plaza=Box("Central_Plaza_12x10m",ground,new Vector3(0,.015f,0),new Vector3(12,.03f,10),grey,false);plaza.layer=LayerMask.NameToLayer(ShadowSceneRegistration.GroundLayer);
             // 8 urban blocks. Gaps between their ground slabs are streets, with no decorative road meshes.
             for(int row=0;row<2;row++)for(int col=0;col<4;col++)
             {
                 int id=row*4+col+1;float x=-24+col*16;float z=row==0?-17:17;
                 var block=Group("Block_"+id.ToString("00"),blocks);block.position=new Vector3(x,0,z);
-                var lot=Box("Block_"+id+"_Ground",block,new Vector3(x,.025f,z),new Vector3(12,.05f,18),grey,false);game.groundSurfaces.Add(lot.GetComponent<Collider>());
+                var lot=Box("Block_"+id+"_Ground",block,new Vector3(x,.025f,z),new Vector3(12,.05f,18),grey,false);lot.layer=LayerMask.NameToLayer(ShadowSceneRegistration.GroundLayer);
                 float tall=12+(id*7)%15;float low=5+(id*3)%6;float mid=9+(id*5)%9;
                 AddBuilding(game,block,"B"+id+"_Tower",new Vector3(x-3,0,z+2.8f),new Vector3(4.2f,tall,7.5f));
                 AddBuilding(game,block,"B"+id+"_Slab",new Vector3(x+2.6f,0,z+4.2f),new Vector3(4.3f,mid,5));
@@ -54,7 +55,7 @@ namespace SunShift.Editor
         }
         static void AddBuilding(SunShiftPrototype game,Transform parent,string name,Vector3 center,Vector3 size)
         {
-            var go=Box(name,parent,center+Vector3.up*(size.y*.5f+.05f),size,white,true);game.shadowCasters.Add(go.GetComponent<Collider>());
+            var go=Box(name,parent,center+Vector3.up*(size.y*.5f+.05f),size,white,true);go.layer=LayerMask.NameToLayer(ShadowSceneRegistration.ShadowLayer);
         }
         static Transform Group(string name,Transform parent=null){var t=new GameObject(name).transform;t.SetParent(parent,false);return t;}
         static GameObject Box(string name,Transform parent,Vector3 position,Vector3 size,Material material,bool cast,bool collision=true)

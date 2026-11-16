@@ -37,8 +37,8 @@ The HUD is a single unobtrusive control hint.
 01_STREETS_AND_PLAZA contains ground and plaza receivers.
 02_CITY_BLOCKS contains individually editable block groups and building masses.
 03_SPAWN, 04_PLAYER and 05_LIGHTING_AND_CAMERA contain the remaining functional objects.
-00_GAMEPLAY stores ground and caster references. Register any additional ground collider
-or building collider in its corresponding list when expanding the map.
+00_GAMEPLAY uses groundMask / shadowMask. Set ground colliders to SunShiftGround and
+shadow-casting colliders to SunShiftShadow. Duplicates inherit their layer automatically; no lists are maintained.
 
 The checker square is approximately 1 metre at the authored scale. Runtime code reads
 saved scene references and does not restore object positions or rebuild the city.

@@ -27,6 +27,7 @@ namespace SunShift.Editor
             if(show!=old){EditorPrefs.SetBool(ShowKey,show);SceneView.RepaintAll();}
             EditorGUILayout.HelpBox("黄色：亮处索敌范围。发现后持续追击，不因距离放弃。阴影内不索敌并立即脱战；建筑仍会遮挡视线。圆圈表示同高度范围，实际判断使用三维距离。",MessageType.Info);
             if(GUILayout.Button("查看仇恨范围")) Frame((RatThreatTarget)target);
+            if(GUILayout.Button("显示阴影判定区域（红色）")) ShadowAreaDebug.Open();
         }
         [DrawGizmo(GizmoType.Selected | GizmoType.NonSelected | GizmoType.InSelectionHierarchy)]
         static void DrawRanges(RatThreatTarget rat,GizmoType type)

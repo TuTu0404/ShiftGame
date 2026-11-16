@@ -1,0 +1,1 @@
+PASS: layer ground queries; newly created and duplicated casters work without registration; wrong layer ignored; trigger casts shade without blocking; disabled shadow casting ignored.

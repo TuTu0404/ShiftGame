@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -10,8 +10,11 @@ namespace SunShift
     {
         [Header("Scene references")]
         public Transform spawnPoint;
-        public List<Collider> groundSurfaces = new List<Collider>();
-        public List<Collider> shadowCasters = new List<Collider>();
+        [Header("检测层")]
+        [Tooltip("可行走地面所在层。新地面设置相同 Layer 即可参与检测。")]
+        public LayerMask groundMask;
+        [Tooltip("遮挡太阳的物体所在层。需有 Collider，渲染器需开启投影。")]
+        public LayerMask shadowMask;
         public Transform actor;
         public Light sunlight;
         public Camera view;
@@ -64,40 +67,33 @@ namespace SunShift
             Vector2 direction=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
             if(sunlight!=null) sunlight.transform.rotation=Quaternion.LookRotation(new Vector3(direction.x,-Mathf.Tan(sunElevation*Mathf.Deg2Rad),direction.y));
         }
-        // Collider.Raycast may skip trigger colliders, but a trigger must still read as a solid
-        // shadow caster shape. Those fall back to a query that explicitly includes triggers.
-        static bool Hits(Collider c,Ray ray,float maxDistance,out RaycastHit hit)
-        {
-            hit=default;
-            if(!c.isTrigger)return c.Raycast(ray,out hit,maxDistance);
-            var hits=Physics.RaycastAll(ray,maxDistance,~0,QueryTriggerInteraction.Collide);
-            float best=float.MaxValue;bool found=false;
-            for(int i=0;i<hits.Length;i++)
-                if(hits[i].collider==c&&hits[i].distance<best){best=hits[i].distance;hit=hits[i];found=true;}
-            return found;
-        }
+        readonly RaycastHit[] shadowHits=new RaycastHit[64];
+        // Editor authoring/navigation utilities only; gameplay queries use the physics layer masks directly.
+        public Collider[] GroundColliders() => FindObjectsOfType<Collider>().Where(c=>(groundMask.value & (1<<c.gameObject.layer))!=0).ToArray();
+        public Collider[] ShadowColliders() => FindObjectsOfType<Collider>().Where(c=>(shadowMask.value & (1<<c.gameObject.layer))!=0).ToArray();
         public bool TryGround(Vector3 position,out RaycastHit nearest)
         {
-            nearest=default;float distance=float.MaxValue;bool found=false;
-            var ray=new Ray(new Vector3(position.x,40,position.z),Vector3.down);
-            foreach(var c in groundSurfaces)
-                if(c!=null&&c.enabled&&c.gameObject.activeInHierarchy&&Hits(c,ray,80,out var hit)&&hit.distance<distance)
-                {nearest=hit;distance=hit.distance;found=true;}
-            return found;
+            return Physics.Raycast(new Vector3(position.x,40,position.z),Vector3.down,out nearest,80,groundMask,QueryTriggerInteraction.Collide);
         }
         public bool IsInSunShadow(Vector3 groundPoint)
         {
             if(sunlight==null)return false;
-            var towardSun=-sunlight.transform.forward;
+            Vector3 towardSun=-sunlight.transform.forward;
             var ray=new Ray(groundPoint+towardSun*.003f,towardSun);
-            foreach(var c in shadowCasters)
+            int count=Physics.RaycastNonAlloc(ray,shadowHits,200,shadowMask,QueryTriggerInteraction.Collide);
+            var hits=shadowHits;
+            if(count==shadowHits.Length){hits=Physics.RaycastAll(ray,200,shadowMask,QueryTriggerInteraction.Collide);count=hits.Length;}
+            for(int i=0;i<count;i++)
             {
-                if(c==null||!c.enabled||!c.gameObject.activeInHierarchy)continue;
-                var r=c.GetComponent<Renderer>();
-                if(r!=null&&r.enabled&&r.shadowCastingMode!=ShadowCastingMode.Off&&Hits(c,ray,200,out _))return true;
+                var r=hits[i].collider.GetComponent<Renderer>();
+                if(r!=null && r.enabled && r.shadowCastingMode!=ShadowCastingMode.Off)return true;
             }
             return false;
         }
+        public bool HasSolidObstacle(Vector3 bodyCenter,float radius)
+            => Physics.CheckSphere(bodyCenter,radius,shadowMask,QueryTriggerInteraction.Ignore);
+        public bool HasSightObstacle(Vector3 start,Vector3 end)
+            => Physics.Linecast(start,end,shadowMask,QueryTriggerInteraction.Ignore);
         public bool PointInShadow(Vector3 p) => TryGround(p,out var hit) && IsInSunShadow(hit.point);
         public bool IsSupported(Vector3 p)
         {
@@ -116,11 +112,8 @@ namespace SunShift
         {
             if(!TryGround(next,out var ground))return false;
             next.y=ground.point.y;
-            // Triggers keep casting shade but stop being solid: the player may walk through them.
-            foreach(var obstacle in shadowCasters)
-                if(obstacle!=null&&obstacle.enabled&&obstacle.gameObject.activeInHierarchy&&!obstacle.isTrigger&&
-                    Vector3.Distance(obstacle.ClosestPoint(next+Vector3.up*.55f),next+Vector3.up*.55f)<.23f)return false;
-
+            // Trigger casters shade the rat without blocking its movement.
+            if(HasSolidObstacle(next+Vector3.up*.55f,.23f))return false;
             playerPosition=next;return true;
         }
         public void StepMovement(Vector3 direction,float dt)

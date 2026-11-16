@@ -9,7 +9,7 @@ namespace SunShift.Editor
         public static string Verify(SunShiftPrototype game)
         {
             game.Restart();Physics.SyncTransforms();
-            if(game.shadowCasters.Count!=26)throw new Exception("City building registration incomplete");
+            if(game.ShadowColliders().Length!=26)throw new Exception("City building registration incomplete");
             if(!game.IsSupported(game.playerPosition))throw new Exception("City spawn not in shadow");
             WalkTo(game,new Vector3(-16,0,0));WalkTo(game,new Vector3(-4,0,0));
             if(!game.IsSupported(game.playerPosition))throw new Exception("Boulevard traversal left shade");

@@ -50,11 +50,7 @@ namespace SunShift
             if(!isActiveAndEnabled || IsHidden || Vector3.Distance(observer,transform.position)>Mathf.Max(0,range)) return false;
             if(!requireLineOfSight) return true;
             Vector3 from=observer+Vector3.up*.7f, to=transform.position+Vector3.up*.4f;
-            Vector3 delta=to-from;
-            foreach(var obstacle in city.shadowCasters)
-                if(obstacle!=null && obstacle.enabled && obstacle.gameObject.activeInHierarchy && !obstacle.isTrigger &&
-                   obstacle.Raycast(new Ray(from,delta.normalized),out _,delta.magnitude)) return false;
-            return true;
+            return !city.HasSightObstacle(from,to);
         }
         public void ReceiveAttack()
         {

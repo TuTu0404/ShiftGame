@@ -82,8 +82,8 @@ namespace SunShift.Editor
             var game=Object.FindObjectOfType<SunShiftPrototype>();
             var sources=new List<NavMeshBuildSource>(); var seen=new HashSet<Collider>();
             Bounds bounds=new Bounds(game.playerPosition,Vector3.one);
-            foreach(var c in game.groundSurfaces) AddSource(c,0,sources,seen,ref bounds);
-            foreach(var c in game.shadowCasters) if(c!=null && !c.isTrigger) AddSource(c,1,sources,seen,ref bounds);
+            foreach(var c in game.GroundColliders()) AddSource(c,0,sources,seen,ref bounds);
+            foreach(var c in game.ShadowColliders()) if(c!=null && !c.isTrigger) AddSource(c,1,sources,seen,ref bounds);
             var settings=NavMesh.GetSettingsByIndex(0); settings.agentRadius=.3f; settings.agentHeight=1.8f; settings.agentClimb=.3f;
             bounds.Expand(4);
             var data=UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings,sources,bounds,Vector3.zero,Quaternion.identity);

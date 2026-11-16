@@ -1,0 +1,1 @@
+Grounds=12, casters=60, missing city floors=0, missing city casters=0.

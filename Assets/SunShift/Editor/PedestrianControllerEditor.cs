@@ -105,9 +105,7 @@ namespace SunShift.Editor
             if(city==null)return false;
             if(!city.TryGround(p,out _))return true;
             Vector3 body=p+Vector3.up*.9f;
-            foreach(var c in city.shadowCasters)
-                if(c!=null && c.enabled && c.gameObject.activeInHierarchy && !c.isTrigger && Vector3.Distance(c.ClosestPoint(body),body)<.3f)return true;
-            return false;
+            return city.HasSolidObstacle(body,.3f);
         }
         static void Arrow(Vector3 tip,Vector3 direction)
         {

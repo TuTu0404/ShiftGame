@@ -40,3 +40,10 @@ Unity 2022.3.62f3c1 · URP · Cinemachine 3.1.7
 Scene 开启 Gizmos 后显示真实曲线、编号与方向；选中路人可拖动路径点和青色方形控制柄。每个点两侧控制柄镜像联动，保持接点切线连续，支持 Undo 和 Prefab override。Curve Tangents 保存相对路径点的出切线，空数组使用自动切线。红色表示曲线与实体建筑或地面冲突；运行时遇到不可通行曲线会停止（Curve Blocked），调整控制柄后重新试玩。黄色虚线只显示追击/返回的实际寻路路径。
 
 验证菜单：`Verify Bezier Geometry` 检查反向、接点和闭环；Play 中 `Verify Curved Movement` 检查场景曲线运动和匀速；`Verify Behaviour` 检查追击、攻击与返回。结果在 Artifacts 中。
+
+
+### 地面和阴影 Layer
+
+不再维护地面/遮光物引用列表。地面 Collider 所在物体设置为 `SunShiftGround`，建筑或其他遮光 Collider 所在物体设置为 `SunShiftShadow`，渲染器开启投射阴影；复制物体会继承 Layer 并自动参与检测。多层级模型应设置实际 Collider 所在子物体的 Layer。老鼠和路人不要设置成遮光层。
+
+阴影、地面、建筑碰撞、路人视线及导航烘焙共用 LayerMask。遮光物的 Trigger Collider 可遮光但不阻挡移动。调整静态建筑后仍需重新烘焙导航，实时阴影判定无需登记或烘焙。调试菜单“验证 Layer 阴影检测”可验证新增、复制、分层过滤和 Trigger 行为。

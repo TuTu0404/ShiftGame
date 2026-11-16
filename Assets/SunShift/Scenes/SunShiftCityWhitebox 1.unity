@@ -439,7 +439,7 @@ GameObject:
   - component: {fileID: 12350634}
   - component: {fileID: 12350633}
   - component: {fileID: 12350632}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_8_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -544,7 +544,7 @@ GameObject:
   - component: {fileID: 22653056}
   - component: {fileID: 22653055}
   - component: {fileID: 22653054}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: West_Tower_Start
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1098,7 +1098,7 @@ GameObject:
   - component: {fileID: 80476787}
   - component: {fileID: 80476786}
   - component: {fileID: 80476785}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B6_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1286,7 +1286,7 @@ GameObject:
   - component: {fileID: 93183605}
   - component: {fileID: 93183604}
   - component: {fileID: 93183603}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1553,7 +1553,7 @@ GameObject:
   - component: {fileID: 112252099}
   - component: {fileID: 112252098}
   - component: {fileID: 112252097}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Column_Front_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2227,7 +2227,7 @@ GameObject:
   - component: {fileID: 156100250}
   - component: {fileID: 156100249}
   - component: {fileID: 156100248}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Canopy
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2809,7 +2809,7 @@ GameObject:
   - component: {fileID: 203478362}
   - component: {fileID: 203478361}
   - component: {fileID: 203478360}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B6_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -3837,7 +3837,7 @@ GameObject:
   - component: {fileID: 259456960}
   - component: {fileID: 259456959}
   - component: {fileID: 259456958}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Column_Front_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4274,7 +4274,7 @@ GameObject:
   - component: {fileID: 302732793}
   - component: {fileID: 302732792}
   - component: {fileID: 302732791}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_7_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4379,7 +4379,7 @@ GameObject:
   - component: {fileID: 316885898}
   - component: {fileID: 316885897}
   - component: {fileID: 316885896}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Side_Panel_Frame
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -4755,7 +4755,7 @@ GameObject:
   - component: {fileID: 336957365}
   - component: {fileID: 336957364}
   - component: {fileID: 336957363}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform_Curb_Front
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -5463,7 +5463,7 @@ GameObject:
   - component: {fileID: 347296995}
   - component: {fileID: 347296994}
   - component: {fileID: 347296993}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_1_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -5689,7 +5689,7 @@ GameObject:
   - component: {fileID: 360658607}
   - component: {fileID: 360658606}
   - component: {fileID: 360658605}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B4_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6972,7 +6972,7 @@ GameObject:
   - component: {fileID: 459662762}
   - component: {fileID: 459662761}
   - component: {fileID: 459662760}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: coins
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7077,7 +7077,7 @@ GameObject:
   - component: {fileID: 459963781}
   - component: {fileID: 459963780}
   - component: {fileID: 459963779}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Column_Back_Left
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7265,7 +7265,7 @@ GameObject:
   - component: {fileID: 471165967}
   - component: {fileID: 471165966}
   - component: {fileID: 471165965}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B7_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7692,7 +7692,7 @@ GameObject:
   - component: {fileID: 509076182}
   - component: {fileID: 509076181}
   - component: {fileID: 509076180}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B5_LowRise (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9059,7 +9059,7 @@ GameObject:
   - component: {fileID: 583533293}
   - component: {fileID: 583533292}
   - component: {fileID: 583533291}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B8_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9164,7 +9164,7 @@ GameObject:
   - component: {fileID: 585505390}
   - component: {fileID: 585505389}
   - component: {fileID: 585505388}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B3_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9338,7 +9338,7 @@ GameObject:
   - component: {fileID: 605857298}
   - component: {fileID: 605857297}
   - component: {fileID: 605857296}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Litter_Bin
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9526,7 +9526,7 @@ GameObject:
   - component: {fileID: 611958103}
   - component: {fileID: 611958102}
   - component: {fileID: 611958101}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Column_Back_Left
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -10067,7 +10067,7 @@ GameObject:
   - component: {fileID: 641152470}
   - component: {fileID: 641152469}
   - component: {fileID: 641152468}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Stop_Sign_Board
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -10417,7 +10417,7 @@ GameObject:
   - component: {fileID: 684681521}
   - component: {fileID: 684681520}
   - component: {fileID: 684681519}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Stop_Sign_Board
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -10901,7 +10901,7 @@ GameObject:
   - component: {fileID: 701524615}
   - component: {fileID: 701524614}
   - component: {fileID: 701524613}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Bench_Leg_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11428,7 +11428,7 @@ GameObject:
   - component: {fileID: 717065801}
   - component: {fileID: 717065800}
   - component: {fileID: 717065799}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: End
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11778,7 +11778,7 @@ GameObject:
   - component: {fileID: 742618285}
   - component: {fileID: 742618284}
   - component: {fileID: 742618283}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B6_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11883,7 +11883,7 @@ GameObject:
   - component: {fileID: 756406882}
   - component: {fileID: 756406881}
   - component: {fileID: 756406880}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B8_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -12071,7 +12071,7 @@ GameObject:
   - component: {fileID: 763586785}
   - component: {fileID: 763586784}
   - component: {fileID: 763586783}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B5_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -13118,7 +13118,7 @@ GameObject:
   - component: {fileID: 806781677}
   - component: {fileID: 806781676}
   - component: {fileID: 806781675}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_3_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -13338,7 +13338,7 @@ GameObject:
   - component: {fileID: 845435756}
   - component: {fileID: 845435755}
   - component: {fileID: 845435754}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Bench_Leg_Left
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -14014,7 +14014,7 @@ GameObject:
   - component: {fileID: 893435353}
   - component: {fileID: 893435352}
   - component: {fileID: 893435351}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B4_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -14355,7 +14355,7 @@ GameObject:
   - component: {fileID: 964315232}
   - component: {fileID: 964315231}
   - component: {fileID: 964315230}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Column_Back_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -15055,7 +15055,7 @@ GameObject:
   - component: {fileID: 1032787522}
   - component: {fileID: 1032787521}
   - component: {fileID: 1032787520}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Back_Wall_Frame
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -16048,7 +16048,7 @@ GameObject:
   - component: {fileID: 1138222356}
   - component: {fileID: 1138222355}
   - component: {fileID: 1138222354}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_5_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -16766,7 +16766,7 @@ GameObject:
   - component: {fileID: 1180821525}
   - component: {fileID: 1180821524}
   - component: {fileID: 1180821523}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform_Curb_Left
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -16871,7 +16871,7 @@ GameObject:
   - component: {fileID: 1182062928}
   - component: {fileID: 1182062927}
   - component: {fileID: 1182062926}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform_Curb_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -17095,7 +17095,7 @@ GameObject:
   - component: {fileID: 1206852855}
   - component: {fileID: 1206852854}
   - component: {fileID: 1206852853}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_2_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -17401,7 +17401,7 @@ GameObject:
   - component: {fileID: 1217492942}
   - component: {fileID: 1217492941}
   - component: {fileID: 1217492940}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -17672,7 +17672,7 @@ GameObject:
   - component: {fileID: 1229139596}
   - component: {fileID: 1229139595}
   - component: {fileID: 1229139594}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B4_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -18261,7 +18261,7 @@ GameObject:
   - component: {fileID: 1257553900}
   - component: {fileID: 1257553899}
   - component: {fileID: 1257553898}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform_Curb_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -18449,7 +18449,7 @@ GameObject:
   - component: {fileID: 1263381209}
   - component: {fileID: 1263381208}
   - component: {fileID: 1263381207}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Central_Plaza_12x10m
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -18834,7 +18834,7 @@ GameObject:
   - component: {fileID: 1286710054}
   - component: {fileID: 1286710053}
   - component: {fileID: 1286710052}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B1_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -18939,7 +18939,7 @@ GameObject:
   - component: {fileID: 1288105550}
   - component: {fileID: 1288105549}
   - component: {fileID: 1288105548}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: East_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -19044,7 +19044,7 @@ GameObject:
   - component: {fileID: 1290418680}
   - component: {fileID: 1290418679}
   - component: {fileID: 1290418678}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_6_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -19311,7 +19311,7 @@ GameObject:
   - component: {fileID: 1304926086}
   - component: {fileID: 1304926085}
   - component: {fileID: 1304926084}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Bus stop (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -21219,7 +21219,7 @@ GameObject:
   - component: {fileID: 1434785954}
   - component: {fileID: 1434785953}
   - component: {fileID: 1434785952}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform_Curb_Front
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -21407,7 +21407,7 @@ GameObject:
   - component: {fileID: 1441804618}
   - component: {fileID: 1441804617}
   - component: {fileID: 1441804616}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Litter_Bin
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -21678,7 +21678,7 @@ GameObject:
   - component: {fileID: 1485235030}
   - component: {fileID: 1485235029}
   - component: {fileID: 1485235028}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B6_LowRise (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -21783,7 +21783,7 @@ GameObject:
   - component: {fileID: 1496596225}
   - component: {fileID: 1496596224}
   - component: {fileID: 1496596223}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B3_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -22049,7 +22049,7 @@ GameObject:
   - component: {fileID: 1504129943}
   - component: {fileID: 1504129942}
   - component: {fileID: 1504129941}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B5_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -22430,7 +22430,7 @@ GameObject:
   - component: {fileID: 1542805816}
   - component: {fileID: 1542805815}
   - component: {fileID: 1542805814}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Bench_Seat
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -23834,7 +23834,7 @@ GameObject:
   - component: {fileID: 1631821260}
   - component: {fileID: 1631821259}
   - component: {fileID: 1631821258}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B8_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -23939,7 +23939,7 @@ GameObject:
   - component: {fileID: 1631916090}
   - component: {fileID: 1631916089}
   - component: {fileID: 1631916088}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B7_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -24355,7 +24355,7 @@ GameObject:
   - component: {fileID: 1647823610}
   - component: {fileID: 1647823609}
   - component: {fileID: 1647823608}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B5_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -24859,7 +24859,7 @@ GameObject:
   - component: {fileID: 1676157667}
   - component: {fileID: 1676157666}
   - component: {fileID: 1676157665}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B2_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -25149,28 +25149,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   spawnPoint: {fileID: 2007654056}
-  groundSurfaces:
-  - {fileID: 1753396405}
-  - {fileID: 1263381208}
-  shadowCasters:
-  - {fileID: 22653055}
-  - {fileID: 1929782982}
-  - {fileID: 1286710053}
-  - {fileID: 763586784}
-  - {fileID: 156100249}
-  - {fileID: 80476786}
-  - {fileID: 203478361}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 1032787521}
-  - {fileID: 641152469}
-  - {fileID: 80476786}
-  - {fileID: 12350633}
-  - {fileID: 1032787521}
-  - {fileID: 316885897}
-  - {fileID: 1631821259}
-  - {fileID: 583533292}
-  - {fileID: 583533292}
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 256
+  shadowMask:
+    serializedVersion: 2
+    m_Bits: 512
   actor: {fileID: 1366354717}
   sunlight: {fileID: 2137906229}
   view: {fileID: 1347001426}
@@ -25618,7 +25602,7 @@ GameObject:
   - component: {fileID: 1702223454}
   - component: {fileID: 1702223453}
   - component: {fileID: 1702223452}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_4_Ground
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -25837,7 +25821,7 @@ GameObject:
   - component: {fileID: 1724766815}
   - component: {fileID: 1724766814}
   - component: {fileID: 1724766813}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_5_Ground (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -25942,7 +25926,7 @@ GameObject:
   - component: {fileID: 1735259413}
   - component: {fileID: 1735259412}
   - component: {fileID: 1735259411}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B2_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26213,7 +26197,7 @@ GameObject:
   - component: {fileID: 1753396406}
   - component: {fileID: 1753396405}
   - component: {fileID: 1753396404}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Street_Ground_76x60m
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26401,7 +26385,7 @@ GameObject:
   - component: {fileID: 1757252944}
   - component: {fileID: 1757252943}
   - component: {fileID: 1757252942}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Stop_Sign_Pole
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26506,7 +26490,7 @@ GameObject:
   - component: {fileID: 1764396575}
   - component: {fileID: 1764396574}
   - component: {fileID: 1764396573}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B3_Slab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26716,7 +26700,7 @@ GameObject:
   - component: {fileID: 1780254134}
   - component: {fileID: 1780254133}
   - component: {fileID: 1780254132}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B4_LowRise (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26987,7 +26971,7 @@ GameObject:
   - component: {fileID: 1793669851}
   - component: {fileID: 1793669850}
   - component: {fileID: 1793669849}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Block_5_Ground (2)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -27092,7 +27076,7 @@ GameObject:
   - component: {fileID: 1810443722}
   - component: {fileID: 1810443721}
   - component: {fileID: 1810443720}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Column_Back_Right
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -27591,7 +27575,7 @@ GameObject:
   - component: {fileID: 1852672750}
   - component: {fileID: 1852672749}
   - component: {fileID: 1852672748}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B1_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -28151,7 +28135,7 @@ GameObject:
   - component: {fileID: 1892084629}
   - component: {fileID: 1892084628}
   - component: {fileID: 1892084627}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Back_Wall_Frame
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -28825,7 +28809,7 @@ GameObject:
   - component: {fileID: 1917268505}
   - component: {fileID: 1917268504}
   - component: {fileID: 1917268503}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Platform_Curb_Left
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -28930,7 +28914,7 @@ GameObject:
   - component: {fileID: 1922648663}
   - component: {fileID: 1922648662}
   - component: {fileID: 1922648661}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Stop_Sign_Pole
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -29197,7 +29181,7 @@ GameObject:
   - component: {fileID: 1929782983}
   - component: {fileID: 1929782982}
   - component: {fileID: 1929782981}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B1_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -29503,7 +29487,7 @@ GameObject:
   - component: {fileID: 1962933757}
   - component: {fileID: 1962933756}
   - component: {fileID: 1962933755}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: Canopy
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -29726,7 +29710,7 @@ GameObject:
   - component: {fileID: 1976206476}
   - component: {fileID: 1976206475}
   - component: {fileID: 1976206474}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B2_LowRise
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -30948,7 +30932,7 @@ GameObject:
   - component: {fileID: 2137989743}
   - component: {fileID: 2137989742}
   - component: {fileID: 2137989741}
-  m_Layer: 0
+  m_Layer: 9
   m_Name: B7_Tower
   m_TagString: Untagged
   m_Icon: {fileID: 0}
