@@ -16,7 +16,8 @@ namespace SunShift
         {
             if(Input.GetKeyDown(KeyCode.Tab))overview=!overview;
             float wheel=Input.GetAxis("Mouse ScrollWheel");
-            if(overview)overviewSize=Mathf.Clamp(overviewSize-wheel*15,25,55);
+            // The map now reaches far past the authored street, so the overview has to zoom out further.
+            if(overview)overviewSize=Mathf.Clamp(overviewSize-wheel*15,25,110);
             else playSize=Mathf.Clamp(playSize-wheel*12,9,24);
             Apply();
         }
