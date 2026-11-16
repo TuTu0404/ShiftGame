@@ -1,0 +1,1 @@
+PASS: all four authored Bezier routes traversed without obstruction; on-curve position; constant arc-length speed. Samples=1167, maximum relative speed error=0.25%

@@ -42,7 +42,7 @@ namespace SunShift
             if(shadowPipeline!=null)
             {previousPipeline=QualitySettings.renderPipeline;QualitySettings.renderPipeline=shadowPipeline;pipelineOverridden=true;}
             Physics.SyncTransforms();SetSun(sunAngle);StartAtAuthoredPosition();
-            if(!IsSupported(playerPosition))Debug.LogError("Sun Shift spawn must be inside the shadow.",this);
+
         }
         // A saved playerPosition is the authored start point. Without this the scene would snap
         // the actor back to the spawn anchor on every play, discarding the inspector value.
@@ -105,29 +105,12 @@ namespace SunShift
                 PointInShadow(p-Vector3.right*shadowEdgeInset) && PointInShadow(p+Vector3.forward*shadowEdgeInset) &&
                 PointInShadow(p-Vector3.forward*shadowEdgeInset);
         }
-        // Do not allow turning the light to strand the stationary character outside its shadow.
-        // Under a sewer cover the player is sheltered, so the sun is free to steer anywhere from
-        // there: the cover itself has to land in shade before they can climb back out.
+        // Shade is concealment, not a movement or sun-rotation constraint.
         public void TrySetSun(float target)
         {
-            sunBlocked=false;sunAtLimit=false;
-            if(limitSunAngle)
-            {
-                float clamped=Mathf.Clamp(target,sunAngleMin,sunAngleMax);
-                if(Mathf.Abs(clamped-target)>.001f)sunAtLimit=true;
-                target=clamped;
-            }
-            // Keep the signed requested travel separate from the wrapped display angle.
-            // Comparing the wrapped angle with target would loop at 0/360.
-            float remaining=target-sunAngle;
-            while(Mathf.Abs(remaining)>.001f)
-            {
-                float step=Mathf.Clamp(remaining,-.5f,.5f);
-                float previous=sunAngle;SetSun(previous+step);
-                // Sheltered by the sewer cover: the player's own footprint no longer caps the sun.
-                if(!movementLocked&&!IsSupported(playerPosition)){SetSun(previous);sunBlocked=true;break;}
-                remaining-=step;
-            }
+            sunBlocked=false;
+            sunAtLimit=limitSunAngle && (target<sunAngleMin || target>sunAngleMax);
+            SetSun(target);
         }
         bool TryMove(Vector3 next)
         {
@@ -137,7 +120,7 @@ namespace SunShift
             foreach(var obstacle in shadowCasters)
                 if(obstacle!=null&&obstacle.enabled&&obstacle.gameObject.activeInHierarchy&&!obstacle.isTrigger&&
                     Vector3.Distance(obstacle.ClosestPoint(next+Vector3.up*.55f),next+Vector3.up*.55f)<.23f)return false;
-            if(!IsSupported(next))return false;
+
             playerPosition=next;return true;
         }
         public void StepMovement(Vector3 direction,float dt)

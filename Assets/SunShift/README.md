@@ -1,6 +1,7 @@
 # Sun Shift — city whitebox
 
-Open `Assets/SunShift/Scenes/SunShiftCityWhitebox.unity`.
+Current pedestrian demo: `Assets/SunShift/Scenes/SunShiftCityWhitebox 1.unity`.
+The original `SunShiftCityWhitebox` is the baseline blockout; layout counts below describe that baseline.
 The active city is saved as ordinary editable scene objects. No geometry is spawned at runtime.
 Unused earlier prototype resources have been removed; a recoverable cleanup ZIP is stored in Backups.
 
@@ -15,14 +16,15 @@ Unused earlier prototype resources have been removed; a recoverable cleanup ZIP 
 - No border strips, dial ornaments, labels, exit gates, facade details or window geometry.
 
 Every building has a solid collider and casts real gameplay shadows. Block grounds define
-walkable receiver surfaces; their white/grey colour does not grant permission to leave shade.
+walkable receiver surfaces. Shade now conceals the rat; it does not restrict movement.
 
 ## Controls
 
 WASD / arrows move; Q / E rotate the sun. Mouse wheel zooms. Tab toggles city overview.
-The player begins in the west tower's shadow. Lit ground blocks movement, with no death,
-fall or automatic teleport. Sun rotation stops before exposing the player's footprint;
-move with the shadow to continue rotating. Angle wrapping supports full 360 degrees.
+The rat delivery worker can walk on lit ground. Nearby pedestrians acquire exposed rats,
+pursue and attack. Returning to shade immediately cancels aggression and pending attacks.
+Pedestrians return to the nearest waypoint and resume patrol. No death or respawn is added.
+Sun rotation is independent of concealment; optional configured angle limits still apply.
 Cinemachine 3.1.7 follows the player during exploration. Main Camera has a CinemachineBrain;
 CM_PlayerFollow uses CinemachineFollow with world-space offset and 0.35 damping.
 CM_CityOverview supplies the map view. Tab changes virtual-camera priority, using a
@@ -55,3 +57,6 @@ run it over custom edits to the city. Ordinary editing and playing do not requir
 Cinemachine validation: Sun Shift > Verify Cinemachine Follow (Play mode). This checks
 actual player movement, tracking, overview blend, return and zoom over several frames.
 Results: Artifacts/Cinemachine-verification.txt.
+
+Pedestrian configuration and demo instructions are documented in the root README (Chinese).
+Use Sun Shift > Pedestrians > Verify Behaviour for the current demo.

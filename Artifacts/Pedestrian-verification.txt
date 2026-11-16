@@ -1,0 +1,1 @@
+PASS: four prefab instances; patrol movement; radius restriction; lit-ground movement; nearby acquisition; navigated pursuit and timed attack; shadow cancels aggression and damage; nearest-waypoint return; resumed patrol; persistent pursuit beyond detection radius.
