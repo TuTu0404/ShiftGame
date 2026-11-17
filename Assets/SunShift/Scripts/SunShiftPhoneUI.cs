@@ -80,8 +80,11 @@ namespace SunShift
         public Image[] tiles = new Image[0];                          // App 图标（每个就是一个可点的 Button）
         public Text[] glyphs = new Text[0];                           // 图标里的首字母
         public Text[] labels = new Text[0];                           // 图标下方的名称，和 tiles 一一对应
+        [HideInInspector] public int launcherAppCount;               // 0 uses all authored slots.
 
         public event System.Action<int> AppTapped;    // 点某个 App 时回调，参数是图标序号
+        public string ClockFormat { get; set; } = "HH:mm";
+        internal bool LauncherVisible { get; set; } = true;
 
         public bool IsEnlarged { get; private set; }  // 当前是否处于放大状态（只读，用 SetEnlarged 改）
 
@@ -182,7 +185,7 @@ namespace SunShift
             bool dockOn = showDock && dockHeight > 0f;
             if (dock != null)
             {
-                dock.gameObject.SetActive(dockOn);
+                dock.gameObject.SetActive(dockOn && LauncherVisible);
                 if (dockOn)
                 {
                     float inset = Mathf.Max(8f, pad * .5f);
@@ -216,7 +219,7 @@ namespace SunShift
             // Page dots live between the grid and the dock.
             if (dots != null)
             {
-                bool dotsOn = showPageDots && dockOn;
+                bool dotsOn = showPageDots && dockOn && LauncherVisible;
                 float dotY = screenBottom + (dockOn ? dockHeight : 0f) + 2f;
                 for (int i = 0; i < dots.Length; i++)
                 {
@@ -251,12 +254,13 @@ namespace SunShift
             float cellH = (gridH - iconSpacing.y * (rows - 1)) / rows;
             float labelH = showLabels ? labelSize + labelGap : 0f;
             float side = Mathf.Max(8f, Mathf.Min(cellW, Mathf.Max(8f, cellH - labelH)) * Mathf.Clamp(iconFill, .4f, 1f));
-            int visible = Mathf.Min(tiles.Length, columns * rows);
+            int available = launcherAppCount > 0 ? Mathf.Min(launcherAppCount, tiles.Length) : tiles.Length;
+            int visible = Mathf.Min(available, columns * rows);
 
             for (int i = 0; i < tiles.Length; i++)
             {
                 if (tiles[i] == null) continue;
-                bool on = i < visible;
+                bool on = LauncherVisible && i < visible;
                 tiles[i].gameObject.SetActive(on);
                 if (glyphs != null && i < glyphs.Length && glyphs[i] != null) glyphs[i].enabled = on;
                 if (labels != null && i < labels.Length && labels[i] != null) labels[i].gameObject.SetActive(on && showLabels);
@@ -286,14 +290,13 @@ namespace SunShift
         void RefreshClock()
         {
             if (statusTime != null && statusTime.gameObject.activeSelf)
-                statusTime.text = System.DateTime.Now.ToString("HH:mm");
+                statusTime.text = System.DateTime.Now.ToString(ClockFormat);
         }
 
         void Tap(int index)
         {
             var handler = AppTapped;
             if (handler != null) handler(index);
-            Debug.Log("Phone: app " + index + " tapped");
         }
 
         static void Corner(Image image, float radius)

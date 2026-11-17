@@ -118,10 +118,78 @@ namespace SunShift.Editor
             }
 
             ui.ApplyLayout();
+            if (ui.GetComponent<SunShiftPhoneApps>() != null) InstallApps(ui);
             EditorUtility.SetDirty(ui);
             EditorSceneManager.MarkSceneDirty(ui.gameObject.scene);
             Selection.activeGameObject = ui.gameObject;
             Debug.Log("Sun Shift: phone UI built in the scene (" + count + " tiles). Press B in play mode to toggle the size.", ui);
+        }
+
+        [MenuItem("Sun Shift/Install Phone Apps", true)]
+        static bool CanInstallApps() => SelectedPhone() != null && !EditorApplication.isPlayingOrWillChangePlaymode;
+
+        [MenuItem("Sun Shift/Install Phone Apps")]
+        static void InstallSelectedApps() => InstallApps(SelectedPhone());
+
+        static SunShiftPhoneUI SelectedPhone()
+        {
+            return Selection.activeGameObject != null
+                ? Selection.activeGameObject.GetComponentInParent<SunShiftPhoneUI>()
+                : null;
+        }
+
+        static void InstallApps(SunShiftPhoneUI ui)
+        {
+            if (ui == null || ui.device == null || ui.tiles == null) return;
+            const string action = "Install Phone Apps";
+            Undo.SetCurrentGroupName(action);
+            Undo.RegisterFullObjectHierarchyUndo(ui.gameObject, action);
+            if (ui.GetComponent<SunShiftPhoneApps>() == null)
+                Undo.AddComponent<SunShiftPhoneApps>(ui.gameObject);
+
+            int count = Mathf.Min(ui.tiles.Length, SunShiftPhoneApps.LauncherLabels.Length);
+            ui.launcherAppCount = count;
+            ui.showPageDots = false;
+            ui.showDebugReadout = false;
+            if (ui.screen != null) ui.screen.color = new Color32(23, 32, 50, 255);
+
+            for (int i = 0; i < count; i++)
+            {
+                var tile = ui.tiles[i];
+                if (tile == null) continue;
+                string name = SunShiftPhoneApps.LauncherLabels[i];
+                tile.gameObject.name = "App_" + i + "_" + name;
+                tile.color = SunShiftPhoneApps.LauncherColor(i);
+                tile.raycastTarget = true;
+                var button = tile.GetComponent<Button>();
+                if (button == null) button = Undo.AddComponent<Button>(tile.gameObject);
+                button.targetGraphic = tile;
+                if (i < ui.labels.Length && ui.labels[i] != null)
+                {
+                    ui.labels[i].text = name;
+                    ui.labels[i].color = GlyphColor;
+                    ui.labels[i].gameObject.name = "Label_" + i + "_" + name;
+                }
+                if (i < ui.glyphs.Length && ui.glyphs[i] != null) ui.glyphs[i].text = "";
+
+                var icon = tile.GetComponentInChildren<SunShiftPhoneIcon>(true);
+                if (icon == null)
+                {
+                    var iconRect = NewRect(tile.transform, "Icon");
+                    Stretch(iconRect);
+                    icon = Undo.AddComponent<SunShiftPhoneIcon>(iconRect.gameObject);
+                }
+                if (icon.GetComponent<CanvasRenderer>() == null)
+                    Undo.AddComponent<CanvasRenderer>(icon.gameObject);
+                icon.rectTransform.anchorMin = Vector2.one * .17f;
+                icon.rectTransform.anchorMax = Vector2.one * .83f;
+                icon.color = i == (int)SunShiftPhoneApp.Food ? new Color32(45, 36, 23, 255) : Color.white;
+                icon.raycastTarget = false;
+                icon.SetApp((SunShiftPhoneApp)i);
+            }
+
+            ui.ApplyLayout();
+            EditorSceneManager.MarkSceneDirty(ui.gameObject.scene);
         }
 
         // ---------- helpers ----------
