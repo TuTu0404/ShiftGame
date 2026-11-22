@@ -9,7 +9,7 @@ namespace SunShift.Editor
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();
-            EditorGUILayout.HelpBox("应用名字直接修改手机图标下对应 Text 的文字。此组件负责配送与解锁逻辑。鼠标停在参数名称上可查看说明。", MessageType.Info);
+            EditorGUILayout.HelpBox("应用名字直接修改手机图标下对应 TMP 组件的 Text Input。此组件负责配送与解锁逻辑。鼠标停在参数名称上可查看说明。", MessageType.Info);
             EditorGUILayout.HelpBox("每个订单拖入取餐 Box 和送达 Box。接单后显示取餐点，进入 Box 后切换送达点，送达后领取下一单。Box 建议使用独立物体，并勾选 Is Trigger。", MessageType.Info);
             using (new EditorGUI.DisabledScope(Application.isPlaying))
                 if (GUILayout.Button("添加一组取餐 / 送达 Box"))

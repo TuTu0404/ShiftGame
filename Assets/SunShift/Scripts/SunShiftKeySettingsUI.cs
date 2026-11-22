@@ -2,6 +2,8 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using TMPro;
+using Text = TMPro.TMP_Text;
 
 namespace SunShift
 {
@@ -12,7 +14,7 @@ namespace SunShift
         static SunShiftKeySettingsUI instance;
         public static bool IsOpen => instance != null && instance.visible;
         bool visible;
-        Font font;
+        TMP_FontAsset font;
         GameObject content;
         Action closed;
         Text prompt;
@@ -48,7 +50,7 @@ namespace SunShift
         {
             closed = onClose;
             if (font == null)
-                font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC" }, 22);
+                font = SunShiftPhoneTypography.Font;
             if (content == null) Build();
             content.SetActive(true);
             visible = true;
@@ -172,7 +174,6 @@ namespace SunShift
             SunShiftControls.MenuOpen = false;
         }
 
-        void OnDestroy() { if (font != null) Destroy(font); }
 
         static RectTransform Rect(Transform parent, string name, float x, float y, float w, float h)
         {
@@ -188,10 +189,10 @@ namespace SunShift
 
         Text Label(Transform parent, string text, float x, float y, float w, float h, int size)
         {
-            var label = Rect(parent, text, x, y, w, h).gameObject.AddComponent<Text>();
-            label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var label = Rect(parent, text, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
+            label.font = font;
             label.text = text; label.fontSize = size; label.color = Color.white;
-            label.alignment = TextAnchor.MiddleLeft; label.raycastTarget = false;
+            label.alignment = TextAlignmentOptions.Left; label.raycastTarget = false;
             return label;
         }
 
@@ -202,7 +203,7 @@ namespace SunShift
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = rect.GetComponent<Image>();
             button.onClick.AddListener(() => clicked());
-            Label(rect, text, 12, 0, w - 24, h, 18).alignment = TextAnchor.MiddleCenter;
+            Label(rect, text, 12, 0, w - 24, h, 18).alignment = TextAlignmentOptions.Center;
             return button;
         }
     }

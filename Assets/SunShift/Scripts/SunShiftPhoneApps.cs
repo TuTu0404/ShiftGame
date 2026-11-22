@@ -4,6 +4,8 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
+using TMPro;
+using Text = TMPro.TMP_Text;
 
 namespace SunShift
 {
@@ -61,8 +63,7 @@ namespace SunShift
         readonly int[] replies = { -1, -1, -1, -1 };
         SunShiftPhoneUI phone;
         RectTransform page;
-        Font font;
-        Font ownedFont;
+        TMP_FontAsset font;
         Color launcherColor;
         SunShiftPhoneApp current;
         Action back;
@@ -146,8 +147,8 @@ namespace SunShift
         void OnGUI()
         {
             if (!Application.isPlaying || !showUnlockDebug || !(Application.isEditor || Debug.isDebugBuild)) return;
-            var style = new GUIStyle(GUI.skin.button) { font = font, fontSize = 16 };
-            var title = new GUIStyle(GUI.skin.label) { font = font, fontSize = 16 };
+            var style = new GUIStyle(GUI.skin.button) { font = font != null ? font.sourceFontFile : null, fontSize = 16 };
+            var title = new GUIStyle(GUI.skin.label) { font = font != null ? font.sourceFontFile : null, fontSize = 16 };
             GUILayout.BeginArea(new Rect(Mathf.Max(0, Screen.width - 280), 20, 260, 245), GUI.skin.box);
             GUILayout.Label("应用解锁测试  ·  F8 隐藏", title);
             foreach (var app in new[] { SunShiftPhoneApp.Fitness, SunShiftPhoneApp.Weather, SunShiftPhoneApp.Satellite })
@@ -265,11 +266,11 @@ namespace SunShift
                 var glyph = Rect(iconRect, "Glyph", 4, 4, 27, 27);
                 notificationIcon = glyph.gameObject.AddComponent<SunShiftPhoneIcon>();
                 notificationIcon.raycastTarget = false;
-                notification = Rect(rect, "Message", 58, 5, 210, 55).gameObject.AddComponent<Text>();
+                notification = Rect(rect, "Message", 58, 5, 210, 55).gameObject.AddComponent<TextMeshProUGUI>();
                 notification.font = font;
                 notification.fontSize = 17;
                 notification.color = Color.white;
-                notification.alignment = TextAnchor.MiddleCenter;
+                notification.alignment = TextAlignmentOptions.Center;
                 notification.raycastTarget = false;
             }
             notificationIcon.SetApp(source);
@@ -423,11 +424,7 @@ namespace SunShift
             phone = GetComponent<SunShiftPhoneUI>();
             launcherColor = phone.screen != null ? phone.screen.color : Color.clear;
             lightMode = PlayerPrefs.GetInt(Preferences + "Light", 0) != 0;
-            ownedFont = Font.CreateDynamicFontFromOSFont(new[]
-            {
-                "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Droid Sans Fallback"
-            }, 28);
-            font = ownedFont != null ? ownedFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = SunShiftPhoneTypography.Font;
             for (int i = 0; i < Mathf.Min(phone.labels.Length, AppNames.Length); i++)
             {
                 var label = phone.labels[i];
@@ -452,13 +449,6 @@ namespace SunShift
             if (phone.screen != null) phone.screen.color = launcherColor;
             ClosePage();
             SunShiftControls.MenuOpen = false;
-            for (int i = 0; i < Mathf.Min(phone.labels.Length, LauncherLabels.Length); i++)
-            {
-                var label = phone.labels[i];
-                if (label == null) continue;
-                label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            }
-            if (ownedFont != null) Destroy(ownedFont);
         }
 
         void OnDestroy()
@@ -809,7 +799,7 @@ namespace SunShift
             if (events != null) events.SetSelectedGameObject(null);
             phone.LauncherVisible = false;
             AddPanel(page, Paper, true, 15);
-            if (back != null) Control("‹", 14, 18, 34, 37, () => back?.Invoke());
+            if (back != null) Control("〈", 14, 18, 34, 37, () => back?.Invoke());
             float titleLeft = back != null ? 57 : Inset;
             int appIndex = (int)current;
             string appTitle = appIndex < phone.labels.Length && phone.labels[appIndex] != null
@@ -866,7 +856,7 @@ namespace SunShift
             Button button = Control("", Inset, y, ContentWidth, 60, click);
             Label(title, 31, y + 6, 200, 28, 16, Ink);
             Label(detail, 31, y + 32, 200, 19, 13, Muted);
-            Label("›", 232, y, 22, 60, 23, Muted, TextAnchor.MiddleCenter);
+            Label("〉", 232, y, 22, 60, 23, Muted, TextAnchor.MiddleCenter);
             button.gameObject.name = title;
         }
 
@@ -916,12 +906,12 @@ namespace SunShift
         Text Label(string content, float x, float y, float width, float height, int size, Color color,
             TextAnchor alignment = TextAnchor.MiddleLeft)
         {
-            var label = Rect(page, "Text", x, y, width, height).gameObject.AddComponent<Text>();
+            var label = Rect(page, "Text", x, y, width, height).gameObject.AddComponent<TextMeshProUGUI>();
             label.font = font;
             label.text = content;
             label.fontSize = size;
             label.color = color;
-            label.alignment = alignment;
+            label.alignment = SunShiftPhoneTypography.Alignment(alignment);
             label.raycastTarget = false;
             return label;
         }

@@ -3,6 +3,9 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using TMPro;
+using Text = TMPro.TMP_Text;
+using Font = TMPro.TMP_FontAsset;
 
 namespace SunShift.Editor
 {
@@ -230,15 +233,15 @@ namespace SunShift.Editor
         static Text NewText(Transform parent, string name, string content, int size, TextAnchor anchor, Color color, Font font)
         {
             var rt = NewRect(parent, name);
-            var text = rt.gameObject.AddComponent<Text>();
+            var text = rt.gameObject.AddComponent<TextMeshProUGUI>();
             text.font = font;
             text.text = content;
             text.fontSize = size;
-            text.alignment = anchor;
+            text.alignment = SunShiftPhoneTypography.Alignment(anchor);
             text.color = color;
             text.raycastTarget = false;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.enableWordWrapping = false;
+            text.overflowMode = TextOverflowModes.Overflow;
             return text;
         }
 
@@ -252,9 +255,7 @@ namespace SunShift.Editor
 
         static Font UiFont()
         {
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (font == null) font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-            return font;
+            return SunShiftPhoneTypography.Font;
         }
 
         static Color AppColor(int index)

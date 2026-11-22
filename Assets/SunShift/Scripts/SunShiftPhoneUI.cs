@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using Text = TMPro.TMP_Text;
 
 namespace SunShift
 {
@@ -254,6 +255,9 @@ namespace SunShift
                 launcherTime.gameObject.SetActive(LauncherVisible);
                 Place(launcherTime, gridLeft, gridTop - headerHeight * .72f - verticalOffset, gridRight - gridLeft, headerHeight * .55f);
                 launcherTime.fontSize = Mathf.Max(1, launcherTimeFontSize);
+                launcherTime.enableAutoSizing = true;
+                launcherTime.fontSizeMax = Mathf.Max(1, launcherTimeFontSize);
+                launcherTime.fontSizeMin = Mathf.Min(24, launcherTime.fontSizeMax);
                 gridTop -= headerHeight;
             }
             float gridW = gridRight - gridLeft;
