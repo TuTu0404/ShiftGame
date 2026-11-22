@@ -28,7 +28,12 @@ namespace SunShift
         [Min(.05f)] public float rollDuration = .35f;
         [Min(0f)] public float rollCooldown = .8f;
         public Transform rollVisual;
+        [Tooltip("Optional roll pacing curve, x = progress 0..1. Empty keeps the original constant-speed roll. " +
+                 "The curve only shapes when the roll advances; total displacement still equals rollDistance.")]
+        public AnimationCurve rollTravelCurve;
         float rollRemaining;
+        float rollTravelRise = 1f;
+        float rollTravelled;
         float nextRollTime;
         Vector3 rollDirection;
         Quaternion rollRestRotation;
@@ -40,7 +45,26 @@ namespace SunShift
             rollRemaining = Mathf.Max(.05f, rollDuration);
             nextRollTime = Time.time + rollRemaining + rollCooldown;
             if (rollVisual != null) rollRestRotation = rollVisual.localRotation;
+            rollTravelRise = RollCurveRise();
+            rollTravelled = 0f;
             return true;
+        }
+
+        // The curve guides pacing, not distance: normalise by its total rise so the roll still
+        // covers rollDistance. Returns 1 when no curve is authored.
+        float RollCurveRise()
+        {
+            if (rollTravelCurve == null || rollTravelCurve.length < 2) return 1f;
+            const int samples = 128;
+            float total = 0f;
+            float previous = rollTravelCurve.Evaluate(0f);
+            for (int i = 1; i <= samples; i++)
+            {
+                float value = rollTravelCurve.Evaluate(i / (float)samples);
+                total += Mathf.Max(0f, value - previous);
+                previous = value;
+            }
+            return Mathf.Max(total, .0001f);
         }
         [Tooltip("玩家跟随实际移动方向转身的速度，单位为度/秒。")]
         [Min(0f)] public float turnSpeed = 720f;
@@ -58,6 +82,9 @@ namespace SunShift
         public bool sunAtLimit;
         [Tooltip("Owned by the sewer: movement is suspended while the player is under a lid.")]
         public bool movementLocked;
+        // Read-only roll state for presentation scripts. rollRemaining stays private so the
+        // controller keeps sole ownership of the roll itself.
+        public bool IsRolling => rollRemaining > 0f;
 
         void Start()
         {
@@ -173,7 +200,25 @@ namespace SunShift
             {
                 float step = Mathf.Min(Time.deltaTime, rollRemaining);
                 if (!movementLocked)
-                    StepMovement(rollDirection, step, rollDistance / Mathf.Max(.05f, rollDuration));
+                {
+                    if (rollTravelCurve != null && rollTravelCurve.length >= 2)
+                    {
+                        // Advance only where the curve rises. The flat tail is the landing pose,
+                        // which is what stops the mouse from sliding through the last frames.
+                        float duration = Mathf.Max(.05f, rollDuration);
+                        float from = 1 - rollRemaining / duration;
+                        float to = 1 - (rollRemaining - step) / duration;
+                        float rise = Mathf.Max(0f, rollTravelCurve.Evaluate(to) - rollTravelCurve.Evaluate(from));
+                        float advance = rise / rollTravelRise * rollDistance;
+                        // Normalising with a fixed sample count is only approximate, so clamp the
+                        // accumulated travel to the authored distance.
+                        advance = Mathf.Min(advance, Mathf.Max(0f, rollDistance - rollTravelled));
+                        rollTravelled += advance;
+                        if (advance > 0f) StepMovement(rollDirection, 1f, advance);
+                    }
+                    else
+                        StepMovement(rollDirection, step, rollDistance / Mathf.Max(.05f, rollDuration));
+                }
                 rollRemaining = movementLocked ? 0 : Mathf.Max(0, rollRemaining - step);
                 if (rollVisual != null)
                     rollVisual.localRotation = rollRemaining > 0

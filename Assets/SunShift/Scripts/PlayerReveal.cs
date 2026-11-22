@@ -17,6 +17,29 @@ namespace SunShift
         private MeshRenderer occluder;
         private Collider occluderCollider;
         private MaterialPropertyBlock properties;
+        private Renderer resolvedPlayerRenderer;
+
+        // The whitebox capsule is no longer the player's visual, so the serialized renderer
+        // reference can be null. Resolve the actor's first live renderer and cache it in a
+        // non-serialized field: rebinding 39 occluders would rewrite most of the scene file.
+        private Renderer PlayerRenderer()
+        {
+            if (playerRenderer != null) return playerRenderer;
+            if (resolvedPlayerRenderer != null && resolvedPlayerRenderer.gameObject.activeInHierarchy)
+                return resolvedPlayerRenderer;
+
+            resolvedPlayerRenderer = null;
+            var city = FindObjectOfType<SunShiftPrototype>();
+            if (city == null || city.actor == null) return null;
+
+            foreach (var candidate in city.actor.GetComponentsInChildren<Renderer>())
+            {
+                if (!candidate.enabled || !candidate.gameObject.activeInHierarchy) continue;
+                resolvedPlayerRenderer = candidate;
+                return candidate;
+            }
+            return null;
+        }
 
         private void OnEnable()
         {
@@ -34,16 +57,17 @@ namespace SunShift
 
         private void UpdateForCamera(ScriptableRenderContext context, Camera camera)
         {
+            var target = PlayerRenderer();
             if (radius <= 0f || revealDistance <= 0f || !occluderCollider || !occluderCollider.enabled ||
-                !playerRenderer || !playerRenderer.gameObject.activeInHierarchy ||
-                !playerRenderer.enabled || playerRenderer.forceRenderingOff ||
-                (camera.cullingMask & (1 << playerRenderer.gameObject.layer)) == 0)
+                target == null || !target.gameObject.activeInHierarchy ||
+                !target.enabled || target.forceRenderingOff ||
+                (camera.cullingMask & (1 << target.gameObject.layer)) == 0)
             {
                 SetTarget(Vector4.zero);
                 return;
             }
 
-            Vector3 center = playerRenderer.bounds.center;
+            Vector3 center = target.bounds.center;
             Vector3 fromSurface = center - occluderCollider.ClosestPoint(center);
             float distance = fromSurface.magnitude;
             if (distance <= 0.0001f || distance >= revealDistance)

@@ -38,7 +38,8 @@ namespace SunShift
         void ResolveVisual()
         {
             if (visual != null || city == null || city.actor == null) return;
-            var renderer = city.actor.GetComponentInChildren<MeshRenderer>();
+            // The player visual is a skinned mesh now, which MeshRenderer does not match.
+            var renderer = city.actor.GetComponentInChildren<Renderer>();
             visual = renderer != null ? renderer.transform : city.actor;
             visualHome = visual.localPosition;
             visualScale = visual.localScale;
