@@ -12,17 +12,18 @@ namespace SunShift
     public sealed class SunShiftPhoneApps : MonoBehaviour
     {
         public static readonly string[] LauncherLabels =
-            { "Clock", "Settings", "Weather", "WeChat", "Browser", "Camera", "Meituan", "Photos" };
+            { "Clock", "Settings", "Weather", "WeChat", "Map", "Camera", "Meituan", "Photos", "Fitness", "Satellite" };
 
         static readonly string[] AppNames =
-            { "时钟", "设置", "天气", "微信", "浏览器", "相机", "美团", "相册" };
+            { "时钟", "设置", "天气", "微信", "地图", "相机", "美团", "相册", "健身", "卫星电话" };
 
         static readonly Color32[] IconColors =
         {
             new Color32(49, 58, 81, 255), new Color32(101, 112, 137, 255),
             new Color32(40, 119, 224, 255), new Color32(19, 144, 84, 255),
             new Color32(58, 88, 216, 255), new Color32(62, 70, 90, 255),
-            new Color32(240, 180, 25, 255), new Color32(177, 68, 133, 255)
+            new Color32(240, 180, 25, 255), new Color32(177, 68, 133, 255),
+            new Color32(224, 89, 56, 255), new Color32(65, 134, 151, 255)
         };
 
         static readonly string[] Districts = { "南城区", "河岸", "北城区" };
@@ -65,13 +66,11 @@ namespace SunShift
         SunShiftPhoneApp current;
         Action back;
         Text clock;
-        Text clockDate;
         Text stopwatch;
         Text cameraStatus;
         float stopwatchStart;
         float stopwatchTotal;
         bool stopwatchRunning;
-        bool use24Hours;
         bool lightMode;
         int district;
         int mealOrder = -1;
@@ -79,6 +78,313 @@ namespace SunShift
         Camera previewCamera;
         float nextPreview;
         bool hasPreview;
+        [Serializable]
+        public class DeliveryTask
+        {
+            public string title = "配送订单";
+            [InspectorName("取餐 Box")] public Transform pickup;
+            [InspectorName("送达 Box")] public Transform destination;
+            [Min(0)] public int reward = 20;
+        }
+        [Header("配送任务")]
+        [InspectorName("玩家（留空自动寻找）")] public Transform deliveryPlayer;
+        [InspectorName("订单列表")] public DeliveryTask[] deliveryTasks = new DeliveryTask[0];
+        [Min(.1f)] public float interactionDistance = 3f;
+        public UnityEngine.Events.UnityEvent<int> PaymentReceived;
+        int taskIndex;
+        int deliveryStage;
+        Text mapInfo;
+        SunShiftMapGraphic cityMap;
+        Image notificationIconBackground;
+        SunShiftPhoneIcon notificationIcon;
+        readonly Dictionary<GameObject, bool> markerStates = new Dictionary<GameObject, bool>();
+        Text notification;
+        float notificationUntil;
+        float notificationStarted;
+        CanvasGroup notificationGroup;
+        Image orderBadge;
+        bool pendingOrderNotice;
+        [Header("应用解锁")]
+        [InspectorName("健身已解锁")] public bool fitnessUnlocked;
+        [InspectorName("卫星电话已解锁")] public bool satelliteUnlocked;
+        [InspectorName("天气已解锁")] public bool weatherUnlocked;
+        [InspectorName("卫星电话快捷键")] public KeyCode satelliteKey = KeyCode.T;
+        [InspectorName("显示解锁测试面板")] public bool showUnlockDebug = true;
+        SunShiftPrototype abilityPlayer;
+
+        public bool IsAppUnlocked(SunShiftPhoneApp app) => app == SunShiftPhoneApp.Fitness ? fitnessUnlocked
+            : app == SunShiftPhoneApp.Satellite ? satelliteUnlocked
+            : app != SunShiftPhoneApp.Weather || weatherUnlocked;
+
+        public void UnlockApp(SunShiftPhoneApp app) => SetAppUnlocked(app, true);
+        public void UnlockAppByIndex(int index) => UnlockApp((SunShiftPhoneApp)index);
+        public void UnlockFitness() => UnlockApp(SunShiftPhoneApp.Fitness);
+        public void UnlockSatellite() => UnlockApp(SunShiftPhoneApp.Satellite);
+        public void UnlockWeather() => UnlockApp(SunShiftPhoneApp.Weather);
+
+        public void SetAppUnlocked(SunShiftPhoneApp app, bool unlocked)
+        {
+            switch (app)
+            {
+                case SunShiftPhoneApp.Fitness: fitnessUnlocked = unlocked; break;
+                case SunShiftPhoneApp.Satellite: satelliteUnlocked = unlocked; break;
+                case SunShiftPhoneApp.Weather: weatherUnlocked = unlocked; break;
+                default: return;
+            }
+            RefreshLocks();
+        }
+
+        void OnGUI()
+        {
+            if (!Application.isPlaying || !showUnlockDebug || !(Application.isEditor || Debug.isDebugBuild)) return;
+            var style = new GUIStyle(GUI.skin.button) { font = font, fontSize = 16 };
+            var title = new GUIStyle(GUI.skin.label) { font = font, fontSize = 16 };
+            GUILayout.BeginArea(new Rect(Mathf.Max(0, Screen.width - 280), 20, 260, 245), GUI.skin.box);
+            GUILayout.Label("应用解锁测试  ·  F8 隐藏", title);
+            foreach (var app in new[] { SunShiftPhoneApp.Fitness, SunShiftPhoneApp.Weather, SunShiftPhoneApp.Satellite })
+            {
+                bool unlocked = IsAppUnlocked(app);
+                if (GUILayout.Button(AppNames[(int)app] + (unlocked ? "  已解锁 → 上锁" : "  已上锁 → 解锁"), style, GUILayout.Height(38)))
+                    SetAppUnlocked(app, !unlocked);
+            }
+            if (GUILayout.Button("全部恢复上锁", style, GUILayout.Height(34)))
+            {
+                SetAppUnlocked(SunShiftPhoneApp.Fitness, false);
+                SetAppUnlocked(SunShiftPhoneApp.Weather, false);
+                SetAppUnlocked(SunShiftPhoneApp.Satellite, false);
+            }
+            GUILayout.EndArea();
+        }
+
+        public void RefreshLocks()
+        {
+            if (phone == null) phone = GetComponent<SunShiftPhoneUI>();
+            for (int i = 0; i < Mathf.Min(phone.tiles.Length, AppNames.Length); i++)
+            {
+                bool unlocked = IsAppUnlocked((SunShiftPhoneApp)i);
+                if (phone.tiles[i] != null)
+                {
+                    phone.tiles[i].color = unlocked ? LauncherColor(i) : new Color32(77, 81, 91, 255);
+                    var icon = phone.tiles[i].GetComponentInChildren<SunShiftPhoneIcon>(true);
+                    if (icon != null)
+                    {
+                        icon.SetApp((SunShiftPhoneApp)i);
+                        icon.SetLocked(!unlocked);
+                        icon.color = unlocked ? (i == 6 ? new Color32(45, 36, 23, 255) : Color.white)
+                            : new Color32(222, 225, 233, 255);
+                    }
+                }
+                if (i < phone.labels.Length && phone.labels[i] != null)
+                {
+                    phone.labels[i].text = (Application.isPlaying ? AppNames[i] : LauncherLabels[i]) + (unlocked ? "" : " · 锁");
+                    phone.labels[i].color = unlocked ? Color.white : new Color32(150, 154, 163, 255);
+                }
+            }
+        }
+
+        public bool UseSatellite()
+        {
+            if (!satelliteUnlocked || phone.clockSunlight == null) return false;
+            var sun = phone.clockSunlight.transform;
+            var angles = sun.localEulerAngles;
+            sun.localRotation = Quaternion.Euler(angles.x, angles.y + 180, angles.z);
+            if (abilityPlayer == null) abilityPlayer = FindObjectOfType<SunShiftPrototype>();
+            if (abilityPlayer != null && abilityPlayer.sunlight == phone.clockSunlight)
+            {
+                Vector3 direction = sun.forward;
+                abilityPlayer.sunAngle = Mathf.Repeat(Mathf.Atan2(direction.z, direction.x) * Mathf.Rad2Deg, 360);
+            }
+            return true;
+        }
+
+        void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.F8)) showUnlockDebug = !showUnlockDebug;
+            RefreshLocks();
+            if (abilityPlayer == null) abilityPlayer = FindObjectOfType<SunShiftPrototype>();
+            if (fitnessUnlocked && abilityPlayer != null && Input.GetKeyDown(KeyCode.Space)) abilityPlayer.TryRoll();
+            if (Input.GetKeyDown(satelliteKey)) UseSatellite();
+        }
+
+
+        bool HasAvailableOrder => deliveryStage == 0 && ActiveDelivery != null &&
+            ActiveDelivery.pickup != null && ActiveDelivery.destination != null;
+
+        void SetOrderBadge(bool visible)
+        {
+            if (orderBadge == null && visible && phone.tiles.Length > 6)
+            {
+                var rect = Rect(phone.tiles[6].transform, "New Order Dot", 0, 0, 12, 12);
+                rect.anchorMin = rect.anchorMax = Vector2.one;
+                rect.pivot = Vector2.one * .5f;
+                rect.anchoredPosition = new Vector2(-2, -2);
+                orderBadge = AddPanel(rect, new Color32(245, 60, 73, 255), false, 6);
+            }
+            if (orderBadge != null) orderBadge.gameObject.SetActive(visible);
+        }
+        DeliveryTask ActiveDelivery => deliveryTasks != null && deliveryTasks.Length > 0
+            ? deliveryTasks[taskIndex % deliveryTasks.Length] : null;
+
+        public void ShowNotification(string message) => ShowAppNotification(message, SunShiftPhoneApp.Food);
+
+        public void ShowAppNotification(string message, SunShiftPhoneApp source)
+        {
+            if (phone == null) phone = GetComponent<SunShiftPhoneUI>();
+            if (notification == null)
+            {
+                var rect = Rect(phone.device, "Notification", 20, 45, 280, 65);
+                notificationGroup = rect.gameObject.AddComponent<CanvasGroup>();
+                notificationGroup.blocksRaycasts = false;
+                AddPanel(rect, new Color32(35, 49, 70, 255), false, 12);
+                var iconRect = Rect(rect, "App Icon", 12, 15, 35, 35);
+                notificationIconBackground = AddPanel(iconRect, Color.white, false, 9);
+                var glyph = Rect(iconRect, "Glyph", 4, 4, 27, 27);
+                notificationIcon = glyph.gameObject.AddComponent<SunShiftPhoneIcon>();
+                notificationIcon.raycastTarget = false;
+                notification = Rect(rect, "Message", 58, 5, 210, 55).gameObject.AddComponent<Text>();
+                notification.font = font;
+                notification.fontSize = 17;
+                notification.color = Color.white;
+                notification.alignment = TextAnchor.MiddleCenter;
+                notification.raycastTarget = false;
+            }
+            notificationIcon.SetApp(source);
+            notificationIcon.color = source == SunShiftPhoneApp.Food ? new Color32(45, 36, 23, 255) : Color.white;
+            notificationIconBackground.color = LauncherColor((int)source);
+            notification.text = message;
+            notification.transform.parent.gameObject.SetActive(true);
+            notification.transform.parent.SetAsLastSibling();
+            notificationUntil = Time.unscaledTime + 4;
+            notificationStarted = Time.unscaledTime;
+            notificationGroup.alpha = 0;
+            ((RectTransform)notification.transform.parent).anchoredPosition = new Vector2(20, 70);
+        }
+
+        public void ShowNewOrderNotification()
+        {
+            SetOrderBadge(true);
+            ShowNotification("你有新的订单");
+        }
+        public void ShowPaymentNotification(int amount) => ShowAppNotification($"绿信收款到账 {amount} 元", SunShiftPhoneApp.Chat);
+
+        void ShowDelivery()
+        {
+            BeginPage("配送任务");
+            var task = ActiveDelivery;
+            if (task == null)
+            {
+                Label("请在 Inspector 配置配送任务", Inset, 120, ContentWidth, 90, 17, Ink);
+                return;
+            }
+            Label(task.title, Inset, 116, ContentWidth, 40, 21, Ink);
+            Label($"取餐：{(task.pickup ? task.pickup.name : "待设置")}\n送达：{(task.destination ? task.destination.name : "待设置")}\n报酬：{task.reward} 元",
+                Inset, 164, ContentWidth, 115, 17, Ink);
+            if (deliveryStage == 0)
+                Control("接单", Inset, 310, ContentWidth, 48, () =>
+                {
+                    if (task.pickup == null || task.destination == null)
+                    { ShowNotification("请先设置取餐 Box 和送达 Box"); return; }
+                    deliveryStage = 1;
+                    UpdateDeliveryMarkers();
+                    ShowNotification("已接单，请进入取餐 Box");
+                    ShowDelivery();
+                }, true);
+            else
+            {
+                Label(deliveryStage == 1 ? "进入取餐 Box 自动取餐" : "进入送达 Box 自动完成", Inset, 290, ContentWidth, 42, 17, Ink);
+                Control("查看地图", Inset, 345, ContentWidth, 44, () => OpenApp((int)SunShiftPhoneApp.Browser), true);
+            }
+        }
+
+        Transform DeliveryTarget => deliveryStage == 0 || ActiveDelivery == null ? null
+            : deliveryStage == 1 ? ActiveDelivery.pickup : ActiveDelivery.destination;
+
+        void UpdateDeliveryMarkers()
+        {
+            if (deliveryTasks == null) return;
+            foreach (var task in deliveryTasks)
+            {
+                if (task == null) continue;
+                SetMarker(task.pickup);
+                SetMarker(task.destination);
+            }
+        }
+
+        void SetMarker(Transform marker)
+        {
+            if (marker == null || marker == transform || transform.IsChildOf(marker)) return;
+            if (!markerStates.ContainsKey(marker.gameObject)) markerStates.Add(marker.gameObject, marker.gameObject.activeSelf);
+            marker.gameObject.SetActive(marker == DeliveryTarget);
+        }
+
+        void UpdateDeliveryProgress()
+        {
+            if (deliveryPlayer == null)
+            {
+                var game = FindObjectOfType<SunShiftPrototype>();
+                if (game != null) deliveryPlayer = game.actor;
+            }
+            var target = DeliveryTarget;
+            if (target == null || deliveryPlayer == null) return;
+            var box = target.GetComponent<BoxCollider>();
+            bool arrived;
+            if (box != null)
+            {
+                var bounds = box.bounds;
+                bounds.Expand(.3f);
+                arrived = target.gameObject.activeInHierarchy && bounds.Contains(deliveryPlayer.position);
+            }
+            else arrived = Vector3.Distance(deliveryPlayer.position, target.position) <= interactionDistance;
+            if (!arrived) return;
+            if (deliveryStage == 1)
+            {
+                deliveryStage = 2;
+                ShowNotification("已取餐，请前往送达 Box");
+            }
+            else
+            {
+                int reward = ActiveDelivery.reward;
+                deliveryStage = 0;
+                taskIndex = (taskIndex + 1) % deliveryTasks.Length;
+                PaymentReceived?.Invoke(reward);
+                ShowPaymentNotification(reward);
+            }
+            UpdateDeliveryMarkers();
+            pendingOrderNotice = HasAvailableOrder;
+            if (page != null && current == SunShiftPhoneApp.Food) ShowDelivery();
+        }
+
+        void ShowMap()
+        {
+            BeginPage("城市地图");
+            var viewport = Rect(page, "Map Viewport", Inset, 113, ContentWidth, 250);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var mapRect = Rect(viewport, "City Map", 0, 0, ContentWidth, 250);
+            cityMap = mapRect.gameObject.AddComponent<SunShiftMapGraphic>();
+            cityMap.raycastTarget = false;
+            cityMap.ReadCity();
+            Label("N ↑", 222, 121, 35, 28, 14, new Color32(45, 70, 89, 255), TextAnchor.MiddleCenter);
+            mapInfo = Label("", Inset, 375, ContentWidth, 65, 16, Ink, TextAnchor.MiddleLeft);
+            RefreshMap();
+        }
+
+        void RefreshMap()
+        {
+            if (mapInfo == null || cityMap == null) return;
+            var target = DeliveryTarget;
+            cityMap.SetLocation(deliveryPlayer, target);
+            if (target == null || deliveryPlayer == null)
+            {
+                mapInfo.text = "我的位置 · 城市地图\n蓝色为当前位置  /  北向上";
+                return;
+            }
+            Vector3 delta = target.position - deliveryPlayer.position;
+            delta.y = 0;
+            float bearing = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+            string[] directions = { "北", "东北", "东", "东南", "南", "西南", "西", "西北" };
+            int index = Mathf.RoundToInt(Mathf.Repeat(bearing, 360) / 45) % 8;
+            mapInfo.text = $"{(deliveryStage == 1 ? "取餐" : "送达")} · {target.name}\n{directions[index]}  ·  直线 {delta.magnitude:0.0} 米";
+        }
 
         Color Paper => lightMode ? new Color32(238, 244, 251, 255) : new Color32(18, 24, 38, 255);
         Color Card => lightMode ? Color.white : new Color32(30, 40, 59, 255);
@@ -92,7 +398,6 @@ namespace SunShift
         {
             phone = GetComponent<SunShiftPhoneUI>();
             launcherColor = phone.screen != null ? phone.screen.color : Color.clear;
-            use24Hours = PlayerPrefs.GetInt(Preferences + "24Hour", 1) != 0;
             lightMode = PlayerPrefs.GetInt(Preferences + "Light", 0) != 0;
             ownedFont = Font.CreateDynamicFontFromOSFont(new[]
             {
@@ -107,13 +412,20 @@ namespace SunShift
                 label.text = AppNames[i];
             }
             ApplyPreferences();
+            RefreshLocks();
             phone.AppTapped += OpenApp;
+            UpdateDeliveryMarkers();
+            pendingOrderNotice = HasAvailableOrder;
         }
 
         void OnDisable()
         {
+            foreach (var marker in markerStates)
+                if (marker.Key != null) marker.Key.SetActive(marker.Value);
+            markerStates.Clear();
+            if (notification != null) Destroy(notification.transform.parent.gameObject);
+            if (orderBadge != null) Destroy(orderBadge.gameObject);
             phone.AppTapped -= OpenApp;
-            phone.ClockFormat = "HH:mm";
             if (phone.screen != null) phone.screen.color = launcherColor;
             ClosePage();
             for (int i = 0; i < Mathf.Min(phone.labels.Length, LauncherLabels.Length); i++)
@@ -133,13 +445,29 @@ namespace SunShift
 
         void LateUpdate()
         {
+            UpdateDeliveryProgress();
+            RefreshMap();
+            if (pendingOrderNotice && page == null && Time.unscaledTime >= notificationUntil)
+            {
+                pendingOrderNotice = false;
+                if (HasAvailableOrder) ShowNewOrderNotification();
+            }
+            if (notification != null)
+            {
+                notification.transform.parent.gameObject.SetActive(Time.unscaledTime < notificationUntil);
+                notification.transform.parent.SetAsLastSibling();
+                float enter = Mathf.Clamp01((Time.unscaledTime - notificationStarted) / .32f);
+                float ease = 1 - Mathf.Pow(1 - enter, 3);
+                float exit = Mathf.Clamp01((notificationUntil - Time.unscaledTime) / .22f);
+                notificationGroup.alpha = ease * exit;
+                ((RectTransform)notification.transform.parent).anchoredPosition =
+                    new Vector2(20, Mathf.Lerp(70, -45, ease) + (1 - exit) * 25);
+            }
             if (page == null) return;
             FitPage();
             if (clock != null)
             {
-                var now = DateTime.Now;
-                clock.text = now.ToString(use24Hours ? "HH:mm:ss" : "hh:mm:ss tt");
-                clockDate.text = now.ToString("yyyy年M月d日");
+                clock.text = phone.GameTime.ToString(@"hh\:mm\:ss");
             }
             if (stopwatch != null)
             {
@@ -155,7 +483,6 @@ namespace SunShift
 
         void ApplyPreferences()
         {
-            phone.ClockFormat = use24Hours ? "HH:mm" : "hh:mm tt";
             if (phone.screen != null)
                 phone.screen.color = lightMode ? new Color32(47, 69, 112, 255) : launcherColor;
         }
@@ -163,26 +490,41 @@ namespace SunShift
         void OpenApp(int index)
         {
             if (!isActiveAndEnabled || phone.device == null || index < 0 || index >= AppNames.Length) return;
+            if (!IsAppUnlocked((SunShiftPhoneApp)index))
+            { ShowAppNotification("应用尚未解锁", (SunShiftPhoneApp)index); return; }
             current = (SunShiftPhoneApp)index;
             switch (current)
             {
+                case SunShiftPhoneApp.Fitness:
+                    BeginPage("翻滚训练");
+                    Label("按空格向当前朝向翻滚", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
+                    break;
+                case SunShiftPhoneApp.Satellite:
+                    BeginPage("卫星连接");
+                    Label($"按 {satelliteKey} 切换太阳方向", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
+                    Control("切换太阳方向", Inset, 270, ContentWidth, 48, () => UseSatellite(), true);
+                    break;
                 case SunShiftPhoneApp.Clock: ShowClock(); break;
                 case SunShiftPhoneApp.Settings: ShowSettings(); break;
                 case SunShiftPhoneApp.Weather: ShowWeather(); break;
                 case SunShiftPhoneApp.Chat: ShowChatList(); break;
-                case SunShiftPhoneApp.Browser: ShowBookmarks(); break;
+                case SunShiftPhoneApp.Browser: ShowMap(); break;
                 case SunShiftPhoneApp.Camera: ShowCamera(); break;
-                case SunShiftPhoneApp.Food: ShowMeals(); break;
+                case SunShiftPhoneApp.Food:
+                    pendingOrderNotice = false;
+                    SetOrderBadge(false);
+                    ShowDelivery();
+                    break;
                 case SunShiftPhoneApp.Photos: ShowPhotos(photos.Count - 1); break;
             }
         }
 
         void ShowClock()
         {
-            BeginPage("本地时间");
+            BeginPage("游戏时间");
             Panel(Inset, 118, ContentWidth, 107, Card);
             clock = Label("", Inset, 125, ContentWidth, 67, 35, Ink, TextAnchor.MiddleCenter);
-            clockDate = Label("", Inset, 186, ContentWidth, 28, 15, Muted, TextAnchor.MiddleCenter);
+            Label("24 小时制", Inset, 186, ContentWidth, 28, 15, Muted, TextAnchor.MiddleCenter);
             Label("秒表", Inset, 253, ContentWidth, 26, 18, Ink);
             stopwatch = Label("", Inset, 278, ContentWidth, 60, 35, Ink, TextAnchor.MiddleCenter);
             Control(stopwatchRunning ? "暂停" : "开始", Inset, 351, 116, 42, () =>
@@ -211,14 +553,7 @@ namespace SunShift
                 ApplyPreferences();
                 ShowSettings();
             });
-            Control(use24Hours ? "时间格式  ·  24 小时" : "时间格式  ·  12 小时", Inset, 178, ContentWidth, 48, () =>
-            {
-                use24Hours = !use24Hours;
-                PlayerPrefs.SetInt(Preferences + "24Hour", use24Hours ? 1 : 0);
-                PlayerPrefs.Save();
-                ApplyPreferences();
-                ShowSettings();
-            });
+            Label("时间格式  ·  24 小时", Inset + 10, 178, ContentWidth - 20, 48, 16, Ink);
             Control("切换手机大小", Inset, 238, ContentWidth, 48, () => phone.SetEnlarged(!phone.IsEnlarged));
         }
 
@@ -438,7 +773,8 @@ namespace SunShift
                 page = null;
             }
             back = null;
-            clock = clockDate = stopwatch = cameraStatus = null;
+            clock = stopwatch = cameraStatus = mapInfo = null;
+            cityMap = null;
             phone.LauncherVisible = true;
             ReleaseCamera();
         }

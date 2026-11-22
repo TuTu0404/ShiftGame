@@ -81,6 +81,7 @@ namespace SunShift.Editor
             ui.screen = NewImage(device, "Screen", ScreenColor, sprite, false);
             ui.notch = NewImage(device, "Notch", NotchColor, sprite, false);
             ui.statusTime = NewText(device, "StatusTime", "9:41", 15, TextAnchor.MiddleLeft, GlyphColor, font);
+            ui.launcherTime = NewText(device, "LauncherTime", "00:00", 58, TextAnchor.MiddleCenter, GlyphColor, font);
             ui.statusBattery = NewText(device, "StatusBattery", "100%", 12, TextAnchor.MiddleRight,
                 new Color(1f, 1f, 1f, .75f), font);
             ui.dock = NewImage(device, "Dock", new Color(1f, 1f, 1f, .08f), sprite, false);
@@ -149,6 +150,16 @@ namespace SunShift.Editor
 
             int count = Mathf.Min(ui.tiles.Length, SunShiftPhoneApps.LauncherLabels.Length);
             ui.launcherAppCount = count;
+            ui.appDisplayOrder = new[] { 0, 1, 3, 4, 5, 6, 7, -1, 8, 2, 9 };
+            ui.rows = Mathf.Max(2, Mathf.CeilToInt(count / (float)ui.columns));
+            if (ui.launcherTime == null)
+                ui.launcherTime = NewText(ui.device, "LauncherTime", "00:00", 58,
+                    TextAnchor.MiddleCenter, GlyphColor, UiFont());
+            if (ui.clockSunlight == null)
+            {
+                var game = Object.FindObjectOfType<SunShiftPrototype>();
+                ui.clockSunlight = game != null ? game.sunlight : RenderSettings.sun;
+            }
             ui.showPageDots = false;
             ui.showDebugReadout = false;
             if (ui.screen != null) ui.screen.color = new Color32(23, 32, 50, 255);
@@ -189,6 +200,7 @@ namespace SunShift.Editor
             }
 
             ui.ApplyLayout();
+            ui.GetComponent<SunShiftPhoneApps>().RefreshLocks();
             EditorSceneManager.MarkSceneDirty(ui.gameObject.scene);
         }
 

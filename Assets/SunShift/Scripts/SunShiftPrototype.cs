@@ -23,6 +23,27 @@ namespace SunShift
         [Range(0,360)] public float sunAngle=0;
         [Range(10,80)] public float sunElevation=35;
         public float speed=3.4f;
+        [Header("翻滚")]
+        [Min(.1f)] public float rollDistance = 3f;
+        [Min(.05f)] public float rollDuration = .35f;
+        [Min(0f)] public float rollCooldown = .8f;
+        public Transform rollVisual;
+        float rollRemaining;
+        float nextRollTime;
+        Vector3 rollDirection;
+        Quaternion rollRestRotation;
+
+        public bool TryRoll()
+        {
+            if (movementLocked || actor == null || rollRemaining > 0 || Time.time < nextRollTime) return false;
+            rollDirection = Vector3.ProjectOnPlane(actor.forward, Vector3.up).normalized;
+            rollRemaining = Mathf.Max(.05f, rollDuration);
+            nextRollTime = Time.time + rollRemaining + rollCooldown;
+            if (rollVisual != null) rollRestRotation = rollVisual.localRotation;
+            return true;
+        }
+        [Tooltip("玩家跟随实际移动方向转身的速度，单位为度/秒。")]
+        [Min(0f)] public float turnSpeed = 720f;
         public Vector3 playerPosition;
         RenderPipelineAsset previousPipeline;
         bool pipelineOverridden;
@@ -116,9 +137,11 @@ namespace SunShift
             if(HasSolidObstacle(next+Vector3.up*.55f,.23f))return false;
             playerPosition=next;return true;
         }
-        public void StepMovement(Vector3 direction,float dt)
+        public void StepMovement(Vector3 direction,float dt, float movementSpeed = -1f)
         {
-            Vector3 displacement=Vector3.ClampMagnitude(Vector3.ProjectOnPlane(direction,Vector3.up),1)*speed*Mathf.Clamp(dt,0,1);
+            Vector3 previousPosition = playerPosition;
+            Vector3 displacement=Vector3.ClampMagnitude(Vector3.ProjectOnPlane(direction,Vector3.up),1)*
+                (movementSpeed >= 0 ? movementSpeed : speed)*Mathf.Clamp(dt,0,1);
             int count=Mathf.Max(1,Mathf.CeilToInt(displacement.magnitude/.035f));Vector3 delta=displacement/count;
             for(int i=0;i<count;i++)
             {
@@ -129,6 +152,10 @@ namespace SunShift
                     TryMove(playerPosition+new Vector3(0,0,delta.z));
                 }
             }
+            Vector3 movement = Vector3.ProjectOnPlane(playerPosition - previousPosition, Vector3.up);
+            if (actor != null && movement.sqrMagnitude > .000001f)
+                actor.rotation = Quaternion.RotateTowards(actor.rotation, Quaternion.LookRotation(movement),
+                    Mathf.Max(0f, turnSpeed) * Mathf.Clamp(dt, 0, 1));
         }
         public void ResetToSpawn()
         {
@@ -142,7 +169,18 @@ namespace SunShift
             // The sun stays steerable even while the player is hiding under a manhole.
             float turn=(Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0);
             if(turn!=0)TrySetSun(sunAngle+turn*30*Time.deltaTime);else{sunBlocked=false;sunAtLimit=false;}
-            if(!movementLocked)
+            if (rollRemaining > 0)
+            {
+                float step = Mathf.Min(Time.deltaTime, rollRemaining);
+                if (!movementLocked)
+                    StepMovement(rollDirection, step, rollDistance / Mathf.Max(.05f, rollDuration));
+                rollRemaining = movementLocked ? 0 : Mathf.Max(0, rollRemaining - step);
+                if (rollVisual != null)
+                    rollVisual.localRotation = rollRemaining > 0
+                        ? rollRestRotation * Quaternion.AngleAxis((1 - rollRemaining / Mathf.Max(.05f, rollDuration)) * 360, Vector3.right)
+                        : rollRestRotation;
+            }
+            else if(!movementLocked)
             {
                 Vector3 forward=Vector3.ProjectOnPlane(view.transform.forward,Vector3.up).normalized;
                 Vector3 right=Vector3.ProjectOnPlane(view.transform.right,Vector3.up).normalized;

@@ -5,7 +5,7 @@ namespace SunShift
 {
     public enum SunShiftPhoneApp
     {
-        Clock, Settings, Weather, Chat, Browser, Camera, Food, Photos
+        Clock, Settings, Weather, Chat, Browser, Camera, Food, Photos, Fitness, Satellite
     }
 
     [AddComponentMenu("")]
@@ -13,9 +13,18 @@ namespace SunShift
     public sealed class SunShiftPhoneIcon : MaskableGraphic
     {
         [SerializeField] SunShiftPhoneApp app;
+        [SerializeField] bool locked;
+
+        public void SetLocked(bool value)
+        {
+            if (locked == value) return;
+            locked = value;
+            SetVerticesDirty();
+        }
 
         public void SetApp(SunShiftPhoneApp value)
         {
+            if (app == value) return;
             app = value;
             SetVerticesDirty();
         }
@@ -23,8 +32,28 @@ namespace SunShift
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
+            if (locked)
+            {
+                Path(mesh, (17, 13), (47, 13), (47, 37), (17, 37), (17, 13));
+                Path(mesh, (23, 37), (23, 46), (27, 51), (37, 51), (41, 46), (41, 37));
+                Circle(mesh, 32, 27, 3);
+                Path(mesh, (32, 24), (32, 20));
+                return;
+            }
             switch (app)
             {
+                case SunShiftPhoneApp.Fitness:
+                    Path(mesh, (18, 19), (18, 45), (24, 45), (24, 19), (18, 19));
+                    Path(mesh, (40, 19), (40, 45), (46, 45), (46, 19), (40, 19));
+                    Path(mesh, (24, 32), (40, 32));
+                    break;
+                case SunShiftPhoneApp.Satellite:
+                    Path(mesh, (23, 15), (43, 15), (43, 42), (23, 42), (23, 15));
+                    Path(mesh, (29, 42), (24, 53));
+                    Path(mesh, (28, 35), (38, 35));
+                    Circle(mesh, 32, 24, 3);
+                    Path(mesh, (39, 50), (46, 46), (49, 39));
+                    break;
                 case SunShiftPhoneApp.Clock:
                     Circle(mesh, 32, 32, 20);
                     Path(mesh, (32, 45), (32, 32), (42, 27));

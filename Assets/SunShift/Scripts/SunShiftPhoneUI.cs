@@ -56,6 +56,15 @@ namespace SunShift
         public bool showStatusBar = true;                             // 关掉后网格会往上占满顶部空间
         [Tooltip("状态栏高度，同时决定时间/电量字号")]
         public float statusBarHeight = 34f;                           // 状态栏占多高；字号按它的比例自动算
+        [Header("主屏幕时间")]
+        [Tooltip("读取这盏直射光的本地 Rotation Y。0° 为午夜，-180° 为中午，-360° 回到午夜。")]
+        public Light clockSunlight;
+        [Tooltip("主屏幕顶部时钟区域高度")]
+        [Min(80f)] public float launcherClockHeight = 190f;
+        [InspectorName("时间字号")]
+        [Tooltip("主屏幕顶部大时钟的字体大小，调整后立即生效。")]
+        [Min(1)] public int launcherTimeFontSize = 57;
+        public Text launcherTime;
         [Tooltip("是否显示底部托盘")]
         public bool showDock = true;                                  // 底部半透明圆角托盘（目前只是装饰）
         [Tooltip("底部托盘高度")]
@@ -73,7 +82,7 @@ namespace SunShift
         public Image notch;                                           // 顶部刘海
         public Image dock;                                            // 底部托盘
         public Image homeBar;                                         // 托盘下方的横条（Home 指示条）
-        public Text statusTime;                                       // 状态栏左侧时间，运行时自动取系统时间
+        public Text statusTime;                                       // 状态栏左侧游戏时间
         public Text statusBattery;                                    // 状态栏右侧电量文字
         public Text readout;                                          // 机身下方的调试读数
         public Image[] dots = new Image[0];                           // 分页圆点
@@ -81,9 +90,9 @@ namespace SunShift
         public Text[] glyphs = new Text[0];                           // 图标里的首字母
         public Text[] labels = new Text[0];                           // 图标下方的名称，和 tiles 一一对应
         [HideInInspector] public int launcherAppCount;               // 0 uses all authored slots.
+        [HideInInspector] public int[] appDisplayOrder = new int[0];
 
         public event System.Action<int> AppTapped;    // 点某个 App 时回调，参数是图标序号
-        public string ClockFormat { get; set; } = "HH:mm";
         internal bool LauncherVisible { get; set; } = true;
 
         public bool IsEnlarged { get; private set; }  // 当前是否处于放大状态（只读，用 SetEnlarged 改）
@@ -92,11 +101,34 @@ namespace SunShift
         // 32 / multiplier wide: one sprite asset serves every radius on screen.
         const float SpriteBorderUnits = 32f;
 
+        [InspectorName("整体下移")]
+        [Tooltip("下移主屏幕内的大时钟、应用图标和名称，单位为画布单位。")]
+        public float verticalOffset;
         float scale = 1f;
 
-        void OnEnable() { ApplyLayout(); }
+        void OnEnable() { ResolveClockSunlight(); ApplyLayout(); RefreshClock(); }
 
-        void OnValidate() { ApplyLayout(); }
+        void OnValidate() { ApplyLayout(); RefreshClock(); }
+
+        void ResolveClockSunlight()
+        {
+            if (clockSunlight != null) return;
+            var game = FindObjectOfType<SunShiftPrototype>();
+            if (game != null && game.sunlight != null) clockSunlight = game.sunlight;
+            else if (RenderSettings.sun != null) clockSunlight = RenderSettings.sun;
+        }
+
+        public System.TimeSpan GameTime
+        {
+            get
+            {
+                if (clockSunlight == null) return System.TimeSpan.Zero;
+                // Euler angles wrap to 0..360, so negate before wrapping to follow negative Y.
+                float degrees = Mathf.Repeat(-clockSunlight.transform.localEulerAngles.y, 360f);
+                int seconds = Mathf.FloorToInt(degrees * 240f + .01f) % 86400;
+                return System.TimeSpan.FromSeconds(seconds);
+            }
+        }
 
         void Awake()
         {
@@ -115,7 +147,8 @@ namespace SunShift
         {
             if (!Application.isPlaying)
             {
-                if (!Mathf.Approximately(scale, 1f)) { scale = 1f; ApplyLayout(); }
+                scale = 1f;
+                ApplyLayout();
                 return;
             }
 
@@ -128,8 +161,9 @@ namespace SunShift
             if (Mathf.Abs(scale - target) < .0005f) scale = target;
 
             ApplyLayout();
-            RefreshClock();
         }
+
+        void LateUpdate() { RefreshClock(); }
 
         public void SetEnlarged(bool value) { IsEnlarged = value; }
 
@@ -211,6 +245,14 @@ namespace SunShift
             float gridRight = w - pad - gridPadding;
             float gridBottom = dockTop + gridPadding;
             float gridTop = screenTop - (showStatusBar ? statusBarHeight : 0f) - gridPadding;
+            if (launcherTime != null)
+            {
+                float headerHeight = Mathf.Min(launcherClockHeight, Mathf.Max(0f, gridTop - gridBottom) * .5f);
+                launcherTime.gameObject.SetActive(LauncherVisible);
+                Place(launcherTime, gridLeft, gridTop - headerHeight * .72f - verticalOffset, gridRight - gridLeft, headerHeight * .55f);
+                launcherTime.fontSize = Mathf.Max(1, launcherTimeFontSize);
+                gridTop -= headerHeight;
+            }
             float gridW = gridRight - gridLeft;
             float gridH = gridTop - gridBottom;
 
@@ -253,6 +295,7 @@ namespace SunShift
             float cellW = (gridW - iconSpacing.x * (columns - 1)) / columns;
             float cellH = (gridH - iconSpacing.y * (rows - 1)) / rows;
             float labelH = showLabels ? labelSize + labelGap : 0f;
+            if (launcherAppCount > 8) cellH = Mathf.Min(cellH, cellW + labelH);
             float side = Mathf.Max(8f, Mathf.Min(cellW, Mathf.Max(8f, cellH - labelH)) * Mathf.Clamp(iconFill, .4f, 1f));
             int available = launcherAppCount > 0 ? Mathf.Min(launcherAppCount, tiles.Length) : tiles.Length;
             int visible = Mathf.Min(available, columns * rows);
@@ -266,10 +309,12 @@ namespace SunShift
                 if (labels != null && i < labels.Length && labels[i] != null) labels[i].gameObject.SetActive(on && showLabels);
                 if (!on) continue;
 
-                int col = i % columns;
-                int row = i / columns;
+                int slot = appDisplayOrder != null ? System.Array.IndexOf(appDisplayOrder, i) : -1;
+                if (slot < 0) slot = i;
+                int col = slot % columns;
+                int row = slot / columns;
                 float cellX = gridLeft + col * (cellW + iconSpacing.x);
-                float cellY = gridTop - cellH - row * (cellH + iconSpacing.y);
+                float cellY = gridTop - cellH - row * (cellH + iconSpacing.y) - verticalOffset;
                 float blockH = side + labelH;
                 float blockY = cellY + Mathf.Max(0f, (cellH - blockH) * .5f);
 
@@ -289,8 +334,10 @@ namespace SunShift
 
         void RefreshClock()
         {
+            string time = GameTime.ToString(@"hh\:mm");
             if (statusTime != null && statusTime.gameObject.activeSelf)
-                statusTime.text = System.DateTime.Now.ToString(ClockFormat);
+                statusTime.text = time;
+            if (launcherTime != null) launcherTime.text = time;
         }
 
         void Tap(int index)
