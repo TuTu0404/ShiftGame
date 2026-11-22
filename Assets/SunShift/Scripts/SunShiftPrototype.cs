@@ -80,6 +80,8 @@ namespace SunShift
         [Range(-180,360)] public float sunAngleMin = -90;
         [Range(-180,360)] public float sunAngleMax = 90;
         public bool sunAtLimit;
+        [Tooltip("天气应用解锁后，Q/E 可无限制旋转太阳。留空会自动寻找手机。")]
+        public SunShiftPhoneApps phoneApps;
         [Tooltip("Owned by the sewer: movement is suspended while the player is under a lid.")]
         public bool movementLocked;
         // Read-only roll state for presentation scripts. rollRemaining stays private so the
@@ -92,7 +94,7 @@ namespace SunShift
             { Debug.LogError("Sun Shift: scene references are incomplete.",this); enabled=false; return; }
             if(shadowPipeline!=null)
             {previousPipeline=QualitySettings.renderPipeline;QualitySettings.renderPipeline=shadowPipeline;pipelineOverridden=true;}
-            Physics.SyncTransforms();SetSun(sunAngle);StartAtAuthoredPosition();
+            Physics.SyncTransforms();SetSun(sunAngle);RotateSunYaw(0);StartAtAuthoredPosition();
 
         }
         // A saved playerPosition is the authored start point. Without this the scene would snap
@@ -114,6 +116,27 @@ namespace SunShift
             float a=sunAngle*Mathf.Deg2Rad;
             Vector2 direction=new Vector2(Mathf.Cos(a),Mathf.Sin(a));
             if(sunlight!=null) sunlight.transform.rotation=Quaternion.LookRotation(new Vector3(direction.x,-Mathf.Tan(sunElevation*Mathf.Deg2Rad),direction.y));
+        }
+
+        public void RotateSunYaw(float deltaDegrees)
+        {
+            if (sunlight == null) return;
+            if (phoneApps == null) phoneApps = FindObjectOfType<SunShiftPhoneApps>();
+            var angles = sunlight.transform.localEulerAngles;
+            // Unity wraps -360..-180 to 0..180. Keep the signed interval while clamping
+            // so crossing midnight cannot jump from one boundary to the other.
+            float normalizedYaw = Mathf.Repeat(angles.y, 360f);
+            if (normalizedYaw > 359.999f) normalizedYaw = 0;
+            float yaw = normalizedYaw - 360f;
+            bool locked = phoneApps == null || !phoneApps.weatherUnlocked;
+            if (locked) yaw = Mathf.Clamp(yaw, -360f, -180f);
+            float requested = yaw + deltaDegrees;
+            float applied = locked ? Mathf.Clamp(requested, -360f, -180f) : requested;
+            sunAtLimit = locked && !Mathf.Approximately(requested, applied);
+            sunBlocked = false;
+            sunlight.transform.localRotation = Quaternion.Euler(angles.x, applied, angles.z);
+            Vector3 direction = sunlight.transform.forward;
+            sunAngle = Mathf.Repeat(Mathf.Atan2(direction.z, direction.x) * Mathf.Rad2Deg, 360f);
         }
         readonly RaycastHit[] shadowHits=new RaycastHit[64];
         // Editor authoring/navigation utilities only; gameplay queries use the physics layer masks directly.
@@ -194,8 +217,9 @@ namespace SunShift
         {
             if(actor==null)return;
             // The sun stays steerable even while the player is hiding under a manhole.
-            float turn=(Input.GetKey(KeyCode.E)?1:0)-(Input.GetKey(KeyCode.Q)?1:0);
-            if(turn!=0)TrySetSun(sunAngle+turn*30*Time.deltaTime);else{sunBlocked=false;sunAtLimit=false;}
+            float turn=SunShiftControls.GameplayBlocked ? 0 :
+                (SunShiftControls.Held(SunShiftAction.SunRight)?1:0)-(SunShiftControls.Held(SunShiftAction.SunLeft)?1:0);
+            if(turn!=0)RotateSunYaw(-turn*30*Time.deltaTime);else{sunBlocked=false;sunAtLimit=false;}
             if (rollRemaining > 0)
             {
                 float step = Mathf.Min(Time.deltaTime, rollRemaining);
@@ -229,7 +253,8 @@ namespace SunShift
             {
                 Vector3 forward=Vector3.ProjectOnPlane(view.transform.forward,Vector3.up).normalized;
                 Vector3 right=Vector3.ProjectOnPlane(view.transform.right,Vector3.up).normalized;
-                StepMovement(right*Input.GetAxisRaw("Horizontal")+forward*Input.GetAxisRaw("Vertical"),Time.deltaTime);
+                Vector2 movement = SunShiftControls.Movement;
+                StepMovement(right*movement.x+forward*movement.y,Time.deltaTime);
             }
             actor.position=playerPosition;
         }
@@ -238,7 +263,14 @@ namespace SunShift
             if(!Application.isPlaying||!enabled)return;
             if(hintStyle==null)hintStyle=new GUIStyle(GUI.skin.label){fontSize=14,alignment=TextAnchor.MiddleCenter};
             string hint=sunBlocked?"Shadow edge  ·  Move with the shadow":
-                sunAtLimit?"Sun limit reached  ·  Turn back":"WASD  Move     Q / E  Sun     Scroll  Zoom     Tab  Map";
+                sunAtLimit?"Sun limit reached  ·  Turn back":
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Forward,false))}/"+
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Left,false))}/"+
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Backward,false))}/"+
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Right,false))}  Move    "+
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.SunLeft,false))} / "+
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.SunRight,false))}  Sun    "+
+                $"{SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Phone,false))}  Phone";
             Rect rect=new Rect(0,Screen.height-38,Screen.width,26);
             hintStyle.normal.textColor=new Color(0,0,0,.7f);GUI.Label(new Rect(rect.x+1,rect.y+1,rect.width,rect.height),hint,hintStyle);
             hintStyle.normal.textColor=new Color(1,1,1,.8f);GUI.Label(rect,hint,hintStyle);

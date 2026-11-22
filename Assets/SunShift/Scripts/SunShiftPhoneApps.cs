@@ -34,10 +34,11 @@ namespace SunShift
             "小雨  ·  最高 22°  最低 16°\n\n上午 19°    下午 22°    傍晚 18°",
             "晴  ·  最高 28°  最低 19°\n\n上午 23°    下午 28°    傍晚 22°"
         };
-        static readonly string[] Contacts = { "林小雨", "周晨" };
+        static readonly string[] Contacts = { "母亲", "房东", "林小雨", "骑手交流群" };
         static readonly string[] Messages =
-            { "今天下班后去河岸走走？听说那边的步道开放了。", "我到街口的便利店了，需要我帮你带点什么吗？" };
-        static readonly string[] Replies = { "好，待会儿见！", "我晚点回复你。" };
+            { "今天吃饭了吗？送餐路上慢一点，别太累了。", "这个月房租记得月底前交，楼下门禁已经修好了。", "今天下班后去河岸走走？我等你忙完。", "老陈：午高峰订单多，大家注意路口，平安送达！" };
+        static readonly string[] Replies = { "吃过了，您也照顾好自己。", "好的，月底前转给您。", "好，忙完联系你！", "收到，大家路上注意安全！" };
+        static readonly string[] FollowUps = { "那就好，晚上有空给家里打个电话。", "好嘞，有什么问题随时联系我。", "好，我先去河岸那边等你。", "老陈：加油，送完这一单记得休息！" };
         static readonly string[] Articles = { "城市生活指南", "河岸步道公告", "公交换乘提示" };
         static readonly string[] Domains = { "city.local/guide", "city.local/river", "city.local/transit" };
         static readonly string[] ArticleBodies =
@@ -57,7 +58,7 @@ namespace SunShift
         const string Preferences = "SunShift.Phone.";
 
         readonly List<Texture2D> photos = new List<Texture2D>();
-        readonly int[] replies = { -1, -1 };
+        readonly int[] replies = { -1, -1, -1, -1 };
         SunShiftPhoneUI phone;
         RectTransform page;
         Font font;
@@ -81,15 +82,23 @@ namespace SunShift
         [Serializable]
         public class DeliveryTask
         {
+            [InspectorName("订单名称"), Tooltip("美团订单页显示的标题。")]
             public string title = "配送订单";
-            [InspectorName("取餐 Box")] public Transform pickup;
-            [InspectorName("送达 Box")] public Transform destination;
-            [Min(0)] public int reward = 20;
+            [InspectorName("取餐 Box"), Tooltip("拖入场景中的取餐点。接单后显示，玩家进入 Box 自动取餐。")]
+            public Transform pickup;
+            [InspectorName("送达 Box"), Tooltip("拖入场景中的送达点。取餐后显示，玩家进入 Box 自动完成订单。")]
+            public Transform destination;
+            [InspectorName("完成报酬（元）"), Min(0), Tooltip("送达后收款通知显示的金额，同时传给收款事件。")]
+            public int reward = 20;
         }
         [Header("配送任务")]
-        [InspectorName("玩家（留空自动寻找）")] public Transform deliveryPlayer;
-        [InspectorName("订单列表")] public DeliveryTask[] deliveryTasks = new DeliveryTask[0];
-        [Min(.1f)] public float interactionDistance = 3f;
+        [InspectorName("玩家（留空自动寻找）"), Tooltip("判断玩家是否到达任务点。留空时使用 SunShiftPrototype 的 Actor。")]
+        public Transform deliveryPlayer;
+        [InspectorName("订单列表"), Tooltip("按列表顺序派单，最后一单完成后循环回第一单。")]
+        public DeliveryTask[] deliveryTasks = new DeliveryTask[0];
+        [InspectorName("无 Box 时的到达距离（米）"), Min(.1f), Tooltip("任务点没有 BoxCollider 时才使用。任务点有 BoxCollider 时，以玩家进入 Box 为准。")]
+        public float interactionDistance = 3f;
+        [InspectorName("订单收款事件"), Tooltip("送达后触发，并传出报酬金额。需要连接钱包等额外系统时再配置，普通配送可以留空。")]
         public UnityEngine.Events.UnityEvent<int> PaymentReceived;
         int taskIndex;
         int deliveryStage;
@@ -105,11 +114,11 @@ namespace SunShift
         Image orderBadge;
         bool pendingOrderNotice;
         [Header("应用解锁")]
-        [InspectorName("健身已解锁")] public bool fitnessUnlocked;
-        [InspectorName("卫星电话已解锁")] public bool satelliteUnlocked;
-        [InspectorName("天气已解锁")] public bool weatherUnlocked;
-        [InspectorName("卫星电话快捷键")] public KeyCode satelliteKey = KeyCode.T;
-        [InspectorName("显示解锁测试面板")] public bool showUnlockDebug = true;
+        [InspectorName("健身已解锁"), Tooltip("勾选后可使用翻滚。初始按键为空格，可在按键设置中修改。")] public bool fitnessUnlocked;
+        [InspectorName("卫星电话已解锁"), Tooltip("勾选后可将太阳方向切换 180 度。初始按键为 T。")] public bool satelliteUnlocked;
+        [InspectorName("天气已解锁"), Tooltip("勾选后开放天气应用，同时解除 Q/E 的太阳旋转范围限制。")] public bool weatherUnlocked;
+        [HideInInspector] public KeyCode satelliteKey = KeyCode.T;
+        [InspectorName("显示解锁测试面板"), Tooltip("运行时显示右上角的解锁测试按钮。F8 可切换显示，正式发布版本不显示。")] public bool showUnlockDebug = true;
         SunShiftPrototype abilityPlayer;
 
         public bool IsAppUnlocked(SunShiftPhoneApp app) => app == SunShiftPhoneApp.Fitness ? fitnessUnlocked
@@ -176,7 +185,6 @@ namespace SunShift
                 }
                 if (i < phone.labels.Length && phone.labels[i] != null)
                 {
-                    phone.labels[i].text = (Application.isPlaying ? AppNames[i] : LauncherLabels[i]) + (unlocked ? "" : " · 锁");
                     phone.labels[i].color = unlocked ? Color.white : new Color32(150, 154, 163, 255);
                 }
             }
@@ -199,11 +207,27 @@ namespace SunShift
 
         void Update()
         {
+            if (SunShiftKeySettingsUI.IsOpen) return;
+            if (SunShiftControls.PhoneGamepadFocus && page == null && Input.GetKeyDown(KeyCode.JoystickButton1))
+            {
+                phone.SetEnlarged(false);
+                SunShiftControls.SuppressFrame();
+                return;
+            }
+            if (page != null && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)))
+            {
+                SunShiftControls.SuppressFrame();
+                if (back != null) back(); else ClosePage();
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.F8)) showUnlockDebug = !showUnlockDebug;
             RefreshLocks();
             if (abilityPlayer == null) abilityPlayer = FindObjectOfType<SunShiftPrototype>();
-            if (fitnessUnlocked && abilityPlayer != null && Input.GetKeyDown(KeyCode.Space)) abilityPlayer.TryRoll();
-            if (Input.GetKeyDown(satelliteKey)) UseSatellite();
+            if (!SunShiftControls.GameplayBlocked)
+            {
+                if (fitnessUnlocked && abilityPlayer != null && SunShiftControls.Down(SunShiftAction.Roll)) abilityPlayer.TryRoll();
+                if (SunShiftControls.Down(SunShiftAction.Satellite)) UseSatellite();
+            }
         }
 
 
@@ -409,7 +433,6 @@ namespace SunShift
                 var label = phone.labels[i];
                 if (label == null) continue;
                 label.font = font;
-                label.text = AppNames[i];
             }
             ApplyPreferences();
             RefreshLocks();
@@ -428,12 +451,12 @@ namespace SunShift
             phone.AppTapped -= OpenApp;
             if (phone.screen != null) phone.screen.color = launcherColor;
             ClosePage();
+            SunShiftControls.MenuOpen = false;
             for (int i = 0; i < Mathf.Min(phone.labels.Length, LauncherLabels.Length); i++)
             {
                 var label = phone.labels[i];
                 if (label == null) continue;
                 label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                label.text = LauncherLabels[i];
             }
             if (ownedFont != null) Destroy(ownedFont);
         }
@@ -445,6 +468,15 @@ namespace SunShift
 
         void LateUpdate()
         {
+            SunShiftControls.MenuOpen = SunShiftKeySettingsUI.IsOpen || page != null || phone.IsEnlarged;
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null && page == null && !SunShiftKeySettingsUI.IsOpen)
+            {
+                if (phone.IsEnlarged && events.currentSelectedGameObject == null && phone.tiles.Length > 0)
+                    events.SetSelectedGameObject(phone.tiles[0].gameObject);
+                else if (!phone.IsEnlarged && events.currentSelectedGameObject != null)
+                    events.SetSelectedGameObject(null);
+            }
             UpdateDeliveryProgress();
             RefreshMap();
             if (pendingOrderNotice && page == null && Time.unscaledTime >= notificationUntil)
@@ -497,11 +529,11 @@ namespace SunShift
             {
                 case SunShiftPhoneApp.Fitness:
                     BeginPage("翻滚训练");
-                    Label("按空格向当前朝向翻滚", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
+                    Label($"按 {SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Roll, false))} 向当前朝向翻滚", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
                     break;
                 case SunShiftPhoneApp.Satellite:
                     BeginPage("卫星连接");
-                    Label($"按 {satelliteKey} 切换太阳方向", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
+                    Label($"按 {SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Satellite, false))} 切换太阳方向", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
                     Control("切换太阳方向", Inset, 270, ContentWidth, 48, () => UseSatellite(), true);
                     break;
                 case SunShiftPhoneApp.Clock: ShowClock(); break;
@@ -555,6 +587,13 @@ namespace SunShift
             });
             Label("时间格式  ·  24 小时", Inset + 10, 178, ContentWidth - 20, 48, 16, Ink);
             Control("切换手机大小", Inset, 238, ContentWidth, 48, () => phone.SetEnlarged(!phone.IsEnlarged));
+            Control("按键设置 · 键盘 / 手柄", Inset, 300, ContentWidth, 48, () => ShowControls(0));
+        }
+
+        void ShowControls(int index)
+        {
+            ClosePage();
+            SunShiftKeySettingsUI.Open(ShowSettings);
         }
 
         void ShowWeather()
@@ -578,36 +617,47 @@ namespace SunShift
 
         void ShowChatList()
         {
-            BeginPage("游戏内会话");
+            BeginPage("聊天");
             for (int i = 0; i < Contacts.Length; i++)
             {
                 int contact = i;
-                string preview = replies[i] < 0 ? Messages[i].Substring(0, 11) + "…" : Replies[replies[i]];
-                Row(Contacts[i], preview, 118 + i * 70, () => ShowConversation(contact));
+                float y = 110 + i * 78;
+                string preview = replies[i] < 0 ? Messages[i] : FollowUps[i];
+                Control("", Inset, y, ContentWidth, 72, () => ShowConversation(contact));
+                Panel(26, y + 13, 42, 42, new Color32((byte)(90 + i * 25), (byte)(145 - i * 15), (byte)(140 + i * 20), 255));
+                Label(Contacts[i].Substring(0, 1), 26, y + 13, 42, 42, 22, Color.white, TextAnchor.MiddleCenter);
+                Label(Contacts[i], 78, y + 8, 130, 26, 18, Ink);
+                Label("今天", 220, y + 10, 38, 22, 11, Muted);
+                Label(preview.Substring(0, Mathf.Min(10, preview.Length)) + "…", 78, y + 38, 170, 24, 13, Muted);
+                if (replies[i] < 0) Panel(62, y + 9, 8, 8, new Color32(240, 65, 65, 255));
             }
         }
 
         void ShowConversation(int contact)
         {
             BeginPage(Contacts[contact], ShowChatList);
-            Panel(Inset, 117, 222, 75, Card);
-            Label(Messages[contact], 30, 124, 196, 60, 16, Ink);
+            Panel(8, 98, Width - 16, 350, new Color32(237, 237, 237, 255));
+            Label("今天", Inset, 102, ContentWidth, 25, 12, new Color32(135, 135, 135, 255), TextAnchor.MiddleCenter);
+            Panel(15, 139, 30, 30, new Color32(99, 145, 143, 255));
+            Label(Contacts[contact].Substring(0, 1), 15, 139, 30, 30, 18, Color.white, TextAnchor.MiddleCenter);
+            Panel(53, 137, 210, 81, Color.white);
+            Label(Messages[contact], 64, 145, 187, 65, 16, new Color32(35, 35, 35, 255));
             if (replies[contact] >= 0)
             {
-                Panel(55, 206, 207, 48, Accent);
-                Label(Replies[replies[contact]], 67, 206, 183, 48, 16, Color.white);
+                Panel(55, 237, 207, 60, new Color32(149, 236, 105, 255));
+                Label(Replies[contact], 67, 242, 183, 50, 16, new Color32(35, 35, 35, 255));
+                Panel(15, 317, 30, 30, new Color32(99, 145, 143, 255));
+                Label(Contacts[contact].Substring(0, 1), 15, 317, 30, 30, 18, Color.white, TextAnchor.MiddleCenter);
+                Panel(53, 315, 210, 78, Color.white);
+                Label(FollowUps[contact], 64, 321, 187, 66, 16, new Color32(35, 35, 35, 255));
             }
             else
             {
-                for (int i = 0; i < Replies.Length; i++)
-                {
-                    int reply = i;
-                    Control(Replies[i], Inset, 340 + i * 52, ContentWidth, 42, () =>
+                    Control(Replies[contact], Inset, 383, ContentWidth, 57, () =>
                     {
-                        replies[contact] = reply;
+                        replies[contact] = contact;
                         ShowConversation(contact);
-                    }, i == 0);
-                }
+                    }, true);
             }
         }
 
@@ -754,11 +804,17 @@ namespace SunShift
             page = Rect(phone.device, "Phone App Page", 0, 0, Width, Height);
             page.anchorMin = page.anchorMax = Vector2.zero;
             page.SetAsLastSibling();
+            SunShiftControls.MenuOpen = true;
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null) events.SetSelectedGameObject(null);
             phone.LauncherVisible = false;
             AddPanel(page, Paper, true, 15);
             if (back != null) Control("‹", 14, 18, 34, 37, () => back?.Invoke());
             float titleLeft = back != null ? 57 : Inset;
-            Label(AppNames[(int)current], titleLeft, 17, 185, 42, 27, Ink);
+            int appIndex = (int)current;
+            string appTitle = appIndex < phone.labels.Length && phone.labels[appIndex] != null
+                ? phone.labels[appIndex].text : AppNames[appIndex];
+            Label(appTitle, titleLeft, 17, 185, 42, 27, Ink);
             Label(subtitle, Inset, 68, ContentWidth, 29, 14, Muted);
             Control("主屏幕", 82, 466, 116, 40, ClosePage);
             FitPage();
@@ -766,6 +822,9 @@ namespace SunShift
 
         void ClosePage()
         {
+            SunShiftControls.MenuOpen = phone != null && phone.IsEnlarged;
+            if (SunShiftControls.Capturing) SunShiftControls.SuppressFrame();
+            SunShiftControls.Capturing = false;
             if (page != null)
             {
                 page.gameObject.SetActive(false);
@@ -824,6 +883,9 @@ namespace SunShift
             var rect = Rect(page, content, x, y, width, height);
             var image = AddPanel(rect, primary ? Accent : Card, true, 9);
             var button = rect.gameObject.AddComponent<Button>();
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null && events.currentSelectedGameObject == null)
+                events.SetSelectedGameObject(button.gameObject);
             button.targetGraphic = image;
             var colors = button.colors;
             colors.highlightedColor = new Color(.86f, .9f, 1);

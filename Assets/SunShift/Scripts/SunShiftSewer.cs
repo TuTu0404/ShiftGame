@@ -11,7 +11,7 @@ namespace SunShift
         public SunShiftPrototype city;
         public Transform hinge;
         [Header("Tuning")]
-        public KeyCode enterKey = KeyCode.F;
+        [HideInInspector] public KeyCode enterKey = KeyCode.F;
         public float enterRadius = 1.35f;
         public float lidAngle = 108f;
         public float sinkDistance = 1.15f;
@@ -70,7 +70,7 @@ namespace SunShift
         {
             blockedHint = false;
             if (!PlayerNear()) return;
-            if (Input.GetKeyDown(enterKey)) BeginEnter();
+            if (!SunShiftControls.GameplayBlocked && SunShiftControls.Down(SunShiftAction.Interact)) BeginEnter();
         }
 
         void BeginEnter()
@@ -103,8 +103,7 @@ namespace SunShift
             // Sheltered, the sun may be steered anywhere, so the whole cover has to end up in shade
             // before the player can climb back onto the street.
             bool shaded = city.IsSupported(transform.position);
-            bool wantsOut = Mathf.Abs(Input.GetAxisRaw("Horizontal")) > .01f ||
-                            Mathf.Abs(Input.GetAxisRaw("Vertical")) > .01f;
+            bool wantsOut = SunShiftControls.Movement.sqrMagnitude > .0001f;
             blockedHint = !shaded && wantsOut;
             if (shaded && wantsOut) { phase = Phase.Closing; t = 0f; }
         }

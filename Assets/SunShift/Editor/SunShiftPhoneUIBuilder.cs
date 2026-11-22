@@ -177,7 +177,6 @@ namespace SunShift.Editor
                 button.targetGraphic = tile;
                 if (i < ui.labels.Length && ui.labels[i] != null)
                 {
-                    ui.labels[i].text = name;
                     ui.labels[i].color = GlyphColor;
                     ui.labels[i].gameObject.name = "Label_" + i + "_" + name;
                 }

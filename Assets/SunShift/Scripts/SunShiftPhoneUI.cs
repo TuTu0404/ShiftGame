@@ -9,6 +9,7 @@ namespace SunShift
     // be dialled in from the Inspector without entering play.
     [ExecuteAlways]
     [DisallowMultipleComponent]
+    [RequireComponent(typeof(SunShiftPhoneGamepadNavigation))]
     public sealed class SunShiftPhoneUI : MonoBehaviour
     {
         [Header("摆位 Placement")]
@@ -23,7 +24,7 @@ namespace SunShift
 
         [Header("尺寸切换 Size toggle")]
         [Tooltip("切换大小状态的按键")]
-        public KeyCode toggleKey = KeyCode.B;                         // 按它切换常态/放大；如果和其他功能冲突就改这里
+        [HideInInspector] public KeyCode toggleKey = KeyCode.B;
         [Tooltip("放大倍率：1.5 表示放大 50%")]
         [Range(1f, 3f)] public float enlargedScale = 1.5f;            // 切换后整体缩放倍率（从左下角原位放大，不会跑出角落）
         [Tooltip("两种尺寸之间的过渡时长，0 为瞬间切换")]
@@ -152,7 +153,9 @@ namespace SunShift
                 return;
             }
 
-            if (Input.GetKeyDown(toggleKey)) SetEnlarged(!IsEnlarged);
+            if (!SunShiftKeySettingsUI.IsOpen &&
+                (SunShiftControls.Down(SunShiftAction.Phone) || (!SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Home))))
+                SetEnlarged(!IsEnlarged);
 
             float target = IsEnlarged ? Mathf.Max(1f, enlargedScale) : 1f;
             scale = toggleEase > 0f

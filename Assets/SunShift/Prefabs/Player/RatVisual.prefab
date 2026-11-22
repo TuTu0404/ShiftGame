@@ -46,12 +46,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   animator: {fileID: 266634922314594360}
-  rollVisual: {fileID: 2997591005486768531}
+  city: {fileID: 0}
   speedParam: Speed
   dashParam: Dash
+  sprintState: Sprint
+  idleState: Idle
   idleThreshold: 0.08
-  rollSpeed: 3.4
+  dashAnimSpeed: 2
   speedSmoothing: 14
+  locomotionAnimSpeed: 2.5
 --- !u!1 &2279700255768390416
 GameObject:
   m_ObjectHideFlags: 0
