@@ -28,6 +28,7 @@ namespace SunShift.Editor
                 apps.deliveryTasks ?? new SunShiftPhoneApps.DeliveryTask[0]);
             tasks.Add(new SunShiftPhoneApps.DeliveryTask
             {
+                saveId = System.Guid.NewGuid().ToString("N"),
                 title = "配送订单 " + (tasks.Count + 1),
                 pickup = pickup,
                 destination = destination

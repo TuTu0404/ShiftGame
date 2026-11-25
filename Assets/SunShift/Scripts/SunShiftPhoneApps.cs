@@ -11,21 +11,22 @@ namespace SunShift
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(SunShiftPhoneUI))]
+    [DefaultExecutionOrder(100)]
     public sealed class SunShiftPhoneApps : MonoBehaviour
     {
         public static readonly string[] LauncherLabels =
-            { "Clock", "Settings", "Weather", "WeChat", "Map", "Camera", "Meituan", "Photos", "Fitness", "Satellite" };
+            { "Clock", "Settings", "Weather", "WeChat", "Map", "Camera", "Meituan", "Photos", "Fitness", "Satellite", "Store" };
 
         static readonly string[] AppNames =
-            { "时钟", "设置", "天气", "微信", "地图", "相机", "美团", "相册", "健身", "卫星电话" };
+            { "时钟", "设置", "天气", "微信", "地图", "相机", "美团", "相册", "健身", "卫星电话", "应用商城" };
 
         static readonly Color32[] IconColors =
         {
-            new Color32(49, 58, 81, 255), new Color32(101, 112, 137, 255),
+            new Color32(239, 124, 41, 255), new Color32(48, 127, 222, 255),
             new Color32(40, 119, 224, 255), new Color32(19, 144, 84, 255),
-            new Color32(58, 88, 216, 255), new Color32(62, 70, 90, 255),
+            new Color32(58, 88, 216, 255), new Color32(139, 77, 218, 255),
             new Color32(240, 180, 25, 255), new Color32(177, 68, 133, 255),
-            new Color32(224, 89, 56, 255), new Color32(65, 134, 151, 255)
+            new Color32(224, 89, 56, 255), new Color32(65, 134, 151, 255), new Color32(100, 82, 220, 255)
         };
 
         static readonly string[] Districts = { "南城区", "河岸", "北城区" };
@@ -83,6 +84,7 @@ namespace SunShift
         [Serializable]
         public class DeliveryTask
         {
+            [HideInInspector] public string saveId;
             [InspectorName("订单名称"), Tooltip("美团订单页显示的标题。")]
             public string title = "配送订单";
             [InspectorName("取餐 Box"), Tooltip("拖入场景中的取餐点。接单后显示，玩家进入 Box 自动取餐。")]
@@ -103,6 +105,191 @@ namespace SunShift
         public UnityEngine.Events.UnityEvent<int> PaymentReceived;
         int taskIndex;
         int deliveryStage;
+        public int Balance { get; private set; }
+        public int DeliveryEarnings { get; private set; }
+        public int CompletedOrders { get; private set; }
+
+        [Serializable]
+        sealed class Checkpoint
+        {
+            public int version = 2;
+            public string scene;
+            public int balance;
+            public int earnings;
+            public int completed;
+            public string taskId;
+            public int taskIndex;
+            public int stage;
+            public bool fitness, weather, satellite;
+            public Vector3 position;
+            public Quaternion playerRotation;
+            public Quaternion sunRotation;
+            public bool insideSewer;
+            public string sewerId;
+        }
+
+        string SaveKey => "SunShift.Checkpoint." + gameObject.scene.path;
+        Checkpoint initialCheckpoint;
+        public bool HasCheckpoint => PlayerPrefs.HasKey(SaveKey);
+
+        void Start() { initialCheckpoint = CaptureCheckpoint(); LoadCheckpoint(); }
+
+        Checkpoint CaptureCheckpoint()
+        {
+            var game = FindObjectOfType<SunShiftPrototype>();
+            if (game == null || game.actor == null || game.sunlight == null) return null;
+            return new Checkpoint
+            {
+                scene = gameObject.scene.path, balance = Balance, earnings = DeliveryEarnings,
+                completed = CompletedOrders, taskId = ActiveDelivery != null ? ActiveDelivery.saveId : "",
+                taskIndex = taskIndex, stage = deliveryStage, fitness = fitnessUnlocked,
+                weather = weatherUnlocked, satellite = satelliteUnlocked,
+                position = game.playerPosition, playerRotation = game.actor.rotation,
+                sunRotation = game.sunlight.transform.localRotation
+            };
+        }
+
+        public bool SaveCheckpoint(SunShiftSewer sewer = null)
+        {
+            var data = CaptureCheckpoint();
+            if (data == null) return false;
+            if (sewer == null)
+                sewer = Array.Find(FindObjectsOfType<SunShiftSewer>(), s => s.PlayerInside);
+            data.insideSewer = sewer != null && sewer.PlayerInside;
+            data.sewerId = data.insideSewer ? sewer.checkpointId : "";
+            try
+            {
+                PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(data));
+                PlayerPrefs.Save();
+                ShowAppNotification("井盖存档已保存", SunShiftPhoneApp.Checkpoint);
+                return true;
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                ShowAppNotification("存档失败，请重试", SunShiftPhoneApp.Checkpoint);
+                return false;
+            }
+        }
+
+        public bool LoadCheckpoint()
+        {
+            if (!PlayerPrefs.HasKey(SaveKey)) return false;
+            Checkpoint data;
+            try { data = JsonUtility.FromJson<Checkpoint>(PlayerPrefs.GetString(SaveKey)); }
+            catch (Exception error) { Debug.LogWarning("无法读取井盖存档：" + error.Message, this); return false; }
+            return ApplyCheckpoint(data);
+        }
+
+        bool ApplyCheckpoint(Checkpoint data)
+        {
+            if (data == null || (data.version != 1 && data.version != 2) || data.scene != gameObject.scene.path ||
+                data.balance < 0 || data.earnings < 0 || data.completed < 0 || data.stage < 0 || data.stage > 2)
+                return false;
+            var game = FindObjectOfType<SunShiftPrototype>();
+            if (game == null || game.actor == null || !game.TryGround(data.position, out var ground))
+                return false;
+            var sewers = FindObjectsOfType<SunShiftSewer>();
+            SunShiftSewer savedSewer = null;
+            if (data.insideSewer && !string.IsNullOrEmpty(data.sewerId))
+                savedSewer = Array.Find(sewers, s => s.checkpointId == data.sewerId);
+            // Earlier checkpoints stored only the position beside the saved cover.
+            if (savedSewer == null && (data.version == 1 || data.insideSewer))
+            {
+                float nearest = float.MaxValue;
+                foreach (var sewer in sewers)
+                {
+                    var delta = sewer.transform.position - data.position;
+                    delta.y = 0;
+                    if (delta.magnitude <= sewer.enterRadius + .2f && delta.sqrMagnitude < nearest)
+                    { savedSewer = sewer; nearest = delta.sqrMagnitude; }
+                }
+            }
+            foreach (var sewer in sewers) sewer.ResetAfterCheckpoint();
+            game.ResetAfterCheckpoint();
+            Balance = data.balance;
+            DeliveryEarnings = data.earnings;
+            CompletedOrders = data.completed;
+            fitnessUnlocked = data.fitness; weatherUnlocked = data.weather; satelliteUnlocked = data.satellite;
+            int found = deliveryTasks == null ? -1 : Array.FindIndex(deliveryTasks,
+                t => t != null && !string.IsNullOrEmpty(data.taskId) && t.saveId == data.taskId);
+            taskIndex = found >= 0 ? found : 0;
+            deliveryStage = found >= 0 ? data.stage : 0;
+            if (ActiveDelivery == null || ActiveDelivery.pickup == null || ActiveDelivery.destination == null)
+                deliveryStage = 0;
+            if (game != null && game.actor != null)
+            {
+                game.playerPosition = ground.point;
+                game.actor.position = ground.point;
+                game.actor.rotation = data.playerRotation;
+                if (game.sunlight != null)
+                {
+                    game.sunlight.transform.localRotation = data.sunRotation;
+                    var forward = game.sunlight.transform.forward;
+                    game.sunAngle = Mathf.Repeat(Mathf.Atan2(forward.z, forward.x) * Mathf.Rad2Deg, 360);
+                }
+            }
+            UpdateDeliveryMarkers();
+            RefreshLocks();
+            pendingOrderNotice = HasAvailableOrder;
+            if (savedSewer != null) savedSewer.RestoreInside();
+            return true;
+        }
+
+        public bool RestoreLastCheckpoint()
+        {
+            if (!LoadCheckpoint() && !ApplyCheckpoint(initialCheckpoint)) return false;
+            var game = FindObjectOfType<SunShiftPrototype>();
+            if (game != null)
+            {
+                var target = game.actor != null ? game.actor.GetComponent<RatThreatTarget>() : null;
+                if (target != null) target.ResumeAfterCheckpoint();
+            }
+            var settings = FindObjectOfType<SunShiftKeySettingsUI>();
+            if (settings != null) settings.CloseForRespawn();
+            ClosePage();
+            phone.SetEnlarged(false);
+            SunShiftControls.PhoneGamepadFocus = false;
+            SunShiftControls.MenuOpen = false;
+            SunShiftControls.SuppressFrame();
+            if (notification != null) notification.transform.parent.gameObject.SetActive(false);
+            notificationUntil = 0;
+            return true;
+        }
+
+        public static int UnlockPrice(SunShiftPhoneApp app)
+            => app == SunShiftPhoneApp.Fitness ? 100 : app == SunShiftPhoneApp.Weather ? 150 :
+                app == SunShiftPhoneApp.Satellite ? 200 : 0;
+
+        public bool PurchaseApp(SunShiftPhoneApp app)
+        {
+            int price = UnlockPrice(app);
+            if (price == 0 || IsAppUnlocked(app)) return false;
+            if (Balance < price) { ShowAppNotification("余额不足，完成配送可赚取报酬", SunShiftPhoneApp.Store); return false; }
+            Balance -= price;
+            UnlockApp(app);
+            ShowAppNotification("购买成功，应用已解锁", SunShiftPhoneApp.Store);
+            return true;
+        }
+
+        void ShowStore()
+        {
+            BeginPage("钱包与应用");
+            Panel(Inset, 110, ContentWidth, 92, Card);
+            Label($"余额  ¥{Balance}", 30, 120, 220, 36, 25, Ink);
+            Label($"配送累计 ¥{DeliveryEarnings} · 完成 {CompletedOrders} 单", 30, 161, 220, 26, 14, Muted);
+            var products = new[] { SunShiftPhoneApp.Fitness, SunShiftPhoneApp.Weather, SunShiftPhoneApp.Satellite };
+            for (int i = 0; i < products.Length; i++)
+            {
+                var app = products[i];
+                float y = 220 + i * 68;
+                string title = phone.labels[(int)app] != null ? phone.labels[(int)app].text : AppNames[(int)app];
+                Label(title, Inset, y, 115, 46, 18, Ink);
+                var button = Control(IsAppUnlocked(app) ? "已解锁" : $"解锁 ¥{UnlockPrice(app)}",
+                    137, y, 125, 46, () => { PurchaseApp(app); ShowStore(); }, !IsAppUnlocked(app));
+                button.interactable = !IsAppUnlocked(app);
+            }
+        }
         Text mapInfo;
         SunShiftMapGraphic cityMap;
         Image notificationIconBackground;
@@ -208,6 +395,7 @@ namespace SunShift
 
         void Update()
         {
+            if (SunShiftCaughtUI.IsCaught) return;
             if (SunShiftKeySettingsUI.IsOpen) return;
             if (SunShiftControls.PhoneGamepadFocus && page == null && Input.GetKeyDown(KeyCode.JoystickButton1))
             {
@@ -369,10 +557,14 @@ namespace SunShift
             else
             {
                 int reward = ActiveDelivery.reward;
+                int received = Mathf.Clamp(reward, 0, Mathf.Min(int.MaxValue - Balance, int.MaxValue - DeliveryEarnings));
+                Balance += received;
+                DeliveryEarnings += received;
+                if (CompletedOrders < int.MaxValue) CompletedOrders++;
                 deliveryStage = 0;
                 taskIndex = (taskIndex + 1) % deliveryTasks.Length;
-                PaymentReceived?.Invoke(reward);
-                ShowPaymentNotification(reward);
+                PaymentReceived?.Invoke(received);
+                ShowPaymentNotification(received);
             }
             UpdateDeliveryMarkers();
             pendingOrderNotice = HasAvailableOrder;
@@ -417,7 +609,8 @@ namespace SunShift
         Color Muted => lightMode ? new Color32(76, 94, 122, 255) : new Color32(169, 184, 211, 255);
         Color Accent => lightMode ? new Color32(38, 83, 194, 255) : new Color32(57, 99, 217, 255);
 
-        public static Color LauncherColor(int index) => IconColors[index];
+        public static Color LauncherColor(int index) => index == (int)SunShiftPhoneApp.Checkpoint
+            ? new Color32(20, 168, 151, 255) : IconColors[index];
 
         void OnEnable()
         {
@@ -458,6 +651,7 @@ namespace SunShift
 
         void LateUpdate()
         {
+            if (SunShiftCaughtUI.IsCaught) return;
             SunShiftControls.MenuOpen = SunShiftKeySettingsUI.IsOpen || page != null || phone.IsEnlarged;
             var events = UnityEngine.EventSystems.EventSystem.current;
             if (events != null && page == null && !SunShiftKeySettingsUI.IsOpen)
@@ -517,6 +711,7 @@ namespace SunShift
             current = (SunShiftPhoneApp)index;
             switch (current)
             {
+                case SunShiftPhoneApp.Store: ShowStore(); break;
                 case SunShiftPhoneApp.Fitness:
                     BeginPage("翻滚训练");
                     Label($"按 {SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Roll, false))} 向当前朝向翻滚", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);

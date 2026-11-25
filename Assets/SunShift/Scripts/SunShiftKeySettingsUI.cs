@@ -166,6 +166,12 @@ namespace SunShift
             callback?.Invoke();
         }
 
+        public void CloseForRespawn()
+        {
+            closed = null;
+            if (visible) Close();
+        }
+
         void OnDisable()
         {
             if (!visible) return;

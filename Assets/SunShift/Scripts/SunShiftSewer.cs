@@ -2,14 +2,13 @@ using UnityEngine;
 
 namespace SunShift
 {
-    // Street manhole the character can duck into. While hidden the city controller stops moving the
-    // player and the capsule drops out of sight under the cover. Climbing out is driven by WASD,
-    // but only while the cover itself sits in shade - the sewer is a shelter, not a free escape.
+    // Street manhole shelter. Movement input starts climbing out.
     public sealed class SunShiftSewer : MonoBehaviour
     {
         [Header("References")]
         public SunShiftPrototype city;
         public Transform hinge;
+        [HideInInspector] public string checkpointId;
         [Header("Tuning")]
         [HideInInspector] public KeyCode enterKey = KeyCode.F;
         public float enterRadius = 1.35f;
@@ -22,27 +21,32 @@ namespace SunShift
         Phase phase;
         float t;
         Vector3 lidClosedEuler;
-        Transform visual;
-        Vector3 visualHome;
-        Vector3 visualScale;
-        bool blockedHint;
+        Transform[] visuals;
+        Vector3[] visualHomes;
+        Vector3[] visualScales;
+        Renderer[] playerRenderers;
+        bool[] rendererStates;
 
         void Start()
         {
             if (city == null) city = FindObjectOfType<SunShiftPrototype>();
             if (hinge != null) lidClosedEuler = hinge.localEulerAngles;
-            ResolveVisual();
         }
 
-        // The capsule may not exist yet when the component is added from an editor script.
         void ResolveVisual()
         {
-            if (visual != null || city == null || city.actor == null) return;
-            // The player visual is a skinned mesh now, which MeshRenderer does not match.
-            var renderer = city.actor.GetComponentInChildren<Renderer>();
-            visual = renderer != null ? renderer.transform : city.actor;
-            visualHome = visual.localPosition;
-            visualScale = visual.localScale;
+            var roots = new System.Collections.Generic.List<Transform>();
+            foreach (Transform child in city.actor)
+                if (child.GetComponentsInChildren<Renderer>(true).Length > 0)
+                    roots.Add(child);
+            visuals = roots.ToArray();
+            visualHomes = new Vector3[visuals.Length];
+            visualScales = new Vector3[visuals.Length];
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                visualHomes[i] = visuals[i].localPosition;
+                visualScales[i] = visuals[i].localScale;
+            }
         }
 
         bool PlayerNear()
@@ -68,14 +72,18 @@ namespace SunShift
 
         void TickClosed()
         {
-            blockedHint = false;
             if (!PlayerNear()) return;
             if (!SunShiftControls.GameplayBlocked && SunShiftControls.Down(SunShiftAction.Interact)) BeginEnter();
         }
 
         void BeginEnter()
         {
+            if (city == null || city.actor == null) return;
             ResolveVisual();
+            playerRenderers = city.actor.GetComponentsInChildren<Renderer>(true);
+            rendererStates = new bool[playerRenderers.Length];
+            for (int i = 0; i < playerRenderers.Length; i++)
+                rendererStates[i] = playerRenderers[i].forceRenderingOff;
             phase = Phase.Opening;
             t = 0f;
             if (city != null) city.movementLocked = true;
@@ -92,6 +100,8 @@ namespace SunShift
             {
                 phase = Phase.Inside;
                 Pose(1f, true);
+                var phone = FindObjectOfType<SunShiftPhoneApps>();
+                if (phone != null) phone.SaveCheckpoint(this);
             }
         }
 
@@ -100,12 +110,11 @@ namespace SunShift
             // The cover is shut over the player, so it stays put while they wait below.
             Pose(1f, true);
             if (city == null) return;
-            // Sheltered, the sun may be steered anywhere, so the whole cover has to end up in shade
-            // before the player can climb back onto the street.
-            bool shaded = city.IsSupported(transform.position);
-            bool wantsOut = SunShiftControls.Movement.sqrMagnitude > .0001f;
-            blockedHint = !shaded && wantsOut;
-            if (shaded && wantsOut) { phase = Phase.Closing; t = 0f; }
+            if (SunShiftControls.Movement.sqrMagnitude > .0001f)
+            {
+                phase = Phase.Closing;
+                t = 0f;
+            }
         }
 
         void TickClosing()
@@ -115,7 +124,6 @@ namespace SunShift
             if (t >= 1f)
             {
                 phase = Phase.Closed;
-                blockedHint = false;
                 if (city != null) city.movementLocked = false;
             }
         }
@@ -134,9 +142,42 @@ namespace SunShift
             float body = entering ? Ramp(u, .28f, .70f) : 1f - Ramp(u, .28f, .70f);
             if (hinge != null)
                 hinge.localEulerAngles = lidClosedEuler + new Vector3(0f, 0f, -lidAngle * open);
-            if (visual == null) return;
-            visual.localPosition = visualHome + Vector3.down * (sinkDistance * body);
-            visual.localScale = visualScale * Mathf.Lerp(1f, .35f, body);
+            if (playerRenderers != null)
+                for (int i = 0; i < playerRenderers.Length; i++)
+                    if (playerRenderers[i] != null)
+                        playerRenderers[i].forceRenderingOff = rendererStates[i] || body >= 1f;
+            if (visuals == null) return;
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                if (visuals[i] == null) continue;
+                visuals[i].localPosition = visualHomes[i] + Vector3.down * (sinkDistance * body);
+                visuals[i].localScale = visualScales[i] * (1f - body);
+            }
+        }
+
+        void OnDisable()
+        {
+            ResetAfterCheckpoint();
+        }
+
+        public void ResetAfterCheckpoint()
+        {
+            if (phase == Phase.Closed) return;
+            Pose(1f, false);
+            if (city != null) city.movementLocked = false;
+            phase = Phase.Closed;
+            t = 0;
+        }
+
+        public void RestoreInside()
+        {
+            if (city == null) city = FindObjectOfType<SunShiftPrototype>();
+            if (city == null || city.actor == null) return;
+            ResetAfterCheckpoint();
+            BeginEnter();
+            phase = Phase.Inside;
+            t = 1f;
+            Pose(1f, true);
         }
 
         void OnGUI()
@@ -146,16 +187,14 @@ namespace SunShift
             if (phase == Phase.Closed && PlayerNear())
                 hint = "F  Enter the sewer";
             else if (phase == Phase.Inside)
-                hint = blockedHint
-                    ? "The cover must sit in shade  ·  Q / E to turn the sun"
-                    : "WASD  Climb out";
+                hint = "WASD  Climb out";
             if (hint == null) return;
 
             var style = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
             var rect = new Rect(0, Screen.height - 64, Screen.width, 24);
             style.normal.textColor = new Color(0, 0, 0, .7f);
             GUI.Label(new Rect(rect.x + 1, rect.y + 1, rect.width, rect.height), hint, style);
-            style.normal.textColor = blockedHint ? new Color(1f, .82f, .45f, .95f) : new Color(1f, 1f, 1f, .9f);
+            style.normal.textColor = new Color(1f, 1f, 1f, .9f);
             GUI.Label(rect, hint, style);
         }
     }

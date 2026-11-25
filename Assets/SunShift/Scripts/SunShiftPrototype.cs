@@ -50,6 +50,16 @@ namespace SunShift
             return true;
         }
 
+        public void ResetAfterCheckpoint()
+        {
+            if (rollRemaining > 0 && rollVisual != null) rollVisual.localRotation = rollRestRotation;
+            rollRemaining = 0;
+            rollTravelled = 0;
+            nextRollTime = Time.time;
+            movementLocked = false;
+            sunAtLimit = sunBlocked = false;
+        }
+
         // The curve guides pacing, not distance: normalise by its total rise so the roll still
         // covers rollDistance. Returns 1 when no curve is authored.
         float RollCurveRise()

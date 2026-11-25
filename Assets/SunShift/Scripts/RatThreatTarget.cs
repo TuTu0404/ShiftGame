@@ -11,13 +11,22 @@ namespace SunShift
         [Min(0)] public float detectionRadius = 12f;
         [Min(.02f)] public float scanInterval = .1f;
         public bool requireLineOfSight = true;
-        [Header("受击反馈（无死亡或复活）")]
+        [Header("抓捕反馈")]
         [Min(0)] public float hitFlashDuration = .25f;
         public UnityEvent onAttacked = new UnityEvent();
         [SerializeField] int hitsReceived;
         public int HitsReceived => hitsReceived;
-        public bool IsHidden => city == null || city.movementLocked || city.IsSupported(transform.position);
+        public bool IsHidden => Time.time < protectedUntil || city == null || city.movementLocked || city.IsSupported(transform.position);
         float nextScan, flashUntil;
+        float protectedUntil;
+
+        public void ResumeAfterCheckpoint()
+        {
+            protectedUntil = Time.time + 2f;
+            nextScan = protectedUntil;
+            flashUntil = 0;
+            foreach (var person in PedestrianController.Active) person.Forget(this);
+        }
         Renderer[] visuals;
         MaterialPropertyBlock block;
 
@@ -26,6 +35,14 @@ namespace SunShift
             if(city==null) city=FindObjectOfType<SunShiftPrototype>();
             visuals=GetComponentsInChildren<Renderer>();
             block=new MaterialPropertyBlock();
+            if(GetComponent<Collider>()==null)
+            {
+                var body=gameObject.AddComponent<CapsuleCollider>();
+                body.radius=.25f;
+                body.height=.8f;
+                body.center=Vector3.up*.4f;
+            }
+            if(GetComponent<SunShiftCaughtUI>()==null) gameObject.AddComponent<SunShiftCaughtUI>();
         }
         void OnValidate() { detectionRadius=Mathf.Max(0,detectionRadius); }
         void Update()
@@ -54,8 +71,10 @@ namespace SunShift
         }
         public void ReceiveAttack()
         {
-            if(IsHidden || !isActiveAndEnabled) return;
-            hitsReceived++; flashUntil=Time.time+hitFlashDuration; onAttacked.Invoke();
+            if(IsHidden || !isActiveAndEnabled || SunShiftCaughtUI.IsCaught) return;
+            hitsReceived++; flashUntil=Time.time+hitFlashDuration;
+            GetComponent<SunShiftCaughtUI>().Show();
+            onAttacked.Invoke();
         }
         void OnDisable()
         {

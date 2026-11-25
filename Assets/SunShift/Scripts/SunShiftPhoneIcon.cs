@@ -5,7 +5,7 @@ namespace SunShift
 {
     public enum SunShiftPhoneApp
     {
-        Clock, Settings, Weather, Chat, Browser, Camera, Food, Photos, Fitness, Satellite
+        Clock, Settings, Weather, Chat, Browser, Camera, Food, Photos, Fitness, Satellite, Store, Checkpoint
     }
 
     [AddComponentMenu("")]
@@ -42,6 +42,17 @@ namespace SunShift
             }
             switch (app)
             {
+                case SunShiftPhoneApp.Checkpoint:
+                    Path(mesh, (14, 13), (50, 13), (50, 44), (43, 51), (14, 51), (14, 13));
+                    Path(mesh, (23, 51), (23, 36), (40, 36), (40, 51));
+                    Path(mesh, (23, 25), (30, 19), (42, 30));
+                    break;
+                case SunShiftPhoneApp.Store:
+                    Path(mesh, (14, 14), (50, 14), (50, 44), (14, 44), (14, 14));
+                    Path(mesh, (23, 44), (23, 49), (28, 54), (36, 54), (41, 49), (41, 44));
+                    Path(mesh, (24, 30), (40, 30));
+                    Path(mesh, (32, 22), (32, 38));
+                    break;
                 case SunShiftPhoneApp.Fitness:
                     Path(mesh, (18, 19), (18, 45), (24, 45), (24, 19), (18, 19));
                     Path(mesh, (40, 19), (40, 45), (46, 45), (46, 19), (40, 19));

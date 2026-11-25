@@ -19,7 +19,7 @@ namespace SunShift
 
         void Update()
         {
-            if (SunShiftKeySettingsUI.IsOpen)
+            if (SunShiftKeySettingsUI.IsOpen || SunShiftCaughtUI.IsCaught)
             {
                 ReleaseFocus();
                 return;

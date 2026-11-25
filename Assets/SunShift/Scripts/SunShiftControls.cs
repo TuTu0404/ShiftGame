@@ -53,7 +53,7 @@ namespace SunShift
         }
         static int suppressedFrame = -1;
         public static bool Suppressed => Capturing || Time.frameCount <= suppressedFrame;
-        public static bool GameplayBlocked => Suppressed || SunShiftKeySettingsUI.IsOpen || PhoneGamepadFocus;
+        public static bool GameplayBlocked => SunShiftCaughtUI.IsCaught || Suppressed || SunShiftKeySettingsUI.IsOpen || PhoneGamepadFocus;
         const string Prefix = "SunShift.Controls.";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

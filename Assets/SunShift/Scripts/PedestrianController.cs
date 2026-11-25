@@ -7,7 +7,7 @@ namespace SunShift
     [RequireComponent(typeof(NavMeshAgent)), DisallowMultipleComponent, DefaultExecutionOrder(200)]
     public sealed class PedestrianController : MonoBehaviour
     {
-        public enum Behaviour { Patrol, Chase, Attack, Return }
+        public enum Behaviour { Patrol, Chase, Attack, Return, Alert, Search, Idle }
         public static readonly HashSet<PedestrianController> Active = new HashSet<PedestrianController>();
         [Header("巡逻路线（相对出生位置，单位：米）")]
         public Vector3[] patrolPoints = { Vector3.zero, new Vector3(6,0,0) };
@@ -51,12 +51,19 @@ namespace SunShift
         [Min(0)] public float chaseSpeed=3f;
         [Min(0)] public float waypointWait=.6f;
         [Min(.05f)] public float arrivalDistance=.25f;
+        [Header("索敌缓冲")]
+        [Min(0f)] public float returnDelay = .5f;
         [Header("攻击设置")]
         [Min(.1f)] public float attackRange=1.1f;
         [Min(.05f)] public float attackWindup=.35f;
         [Min(.1f)] public float attackCooldown=1.2f;
         [Min(.05f)] public float repathInterval=.25f;
         public Transform visual;
+        [Header("动画")]
+        public Animator animator;
+        [Min(0f)] public float idleThreshold=.08f;
+        static readonly int AnimationSpeed=Animator.StringToHash("Speed");
+        Vector3 animationPreviousPosition;
         [SerializeField] Behaviour state;
         public Behaviour State => state;
         public RatThreatTarget Target => target;
@@ -66,15 +73,27 @@ namespace SunShift
         Vector3 origin, visualHome;
         Quaternion rotation;
         int waypointIndex, direction=1;
-        float waitUntil, nextPath, strikeAt, nextAttack;
+        float waitUntil, nextPath, reactionUntil;
         bool ready;
-        void OnEnable() { Active.Add(this); }
-        void OnDisable() { Active.Remove(this); target=null; if(visual!=null) visual.localPosition=visualHome; }
+        bool waitingToReturn;
+        float patrolAcceleration;
+        Vector3 previousPosition;
+        void OnEnable()
+        {
+            Active.Add(this);
+            animationPreviousPosition=transform.position;
+            if(animator==null) animator=GetComponentInChildren<Animator>();
+            if(animator!=null) { animator.applyRootMotion=false; animator.SetFloat(AnimationSpeed,0f); }
+        }
+        void OnDisable() { if(animator!=null) animator.SetFloat(AnimationSpeed,0f); Active.Remove(this); target=null; if(visual!=null) visual.localPosition=visualHome; }
         void Start()
         {
             origin=transform.position; rotation=transform.rotation;
+            previousPosition=transform.position;
             if(visual!=null) visualHome=visual.localPosition;
             agent=GetComponent<NavMeshAgent>();
+            patrolAcceleration=agent.acceleration;
+            gameObject.AddComponent<PedestrianCaptureContact>();
             if(NavMesh.SamplePosition(origin,out var hit,2,NavMesh.AllAreas)) agent.Warp(hit.position);
             ready=agent.isOnNavMesh;
             if(!ready) { Debug.LogWarning("Pedestrian is outside the baked navigation surface: "+name,this); return; }
@@ -91,49 +110,123 @@ namespace SunShift
         public void Notice(RatThreatTarget rat)
         {
             if(!ready || target!=null || rat==null || !rat.CanBeSeenBy(transform.position,rat.detectionRadius)) return;
-            target=rat; state=Behaviour.Chase; curveActive=false; agent.updateRotation=true; nextPath=0; waitUntil=0;
+            target=rat;
+            waitingToReturn=false;
+            agent.speed=Mathf.Max(0f,chaseSpeed);
+            // Reach the requested speed within one navigation frame, preserving path following and avoidance.
+            agent.acceleration=Mathf.Max(patrolAcceleration,chaseSpeed/Mathf.Max(Time.deltaTime,.0001f));
+            state=Behaviour.Chase;
+            FaceTarget();
+            curveActive=false;
+            agent.updateRotation=false;
+            agent.autoBraking=false;
+            agent.isStopped=false;
+            nextPath=0;
+            waitUntil=0;
         }
-        public void Forget(RatThreatTarget rat) { if(target==rat) BeginReturn(); }
+        public void Forget(RatThreatTarget rat)
+        {
+            if(target!=rat) return;
+            if(target==null) BeginReturn();
+            else BeginSearch();
+        }
+        void StopForReaction()
+        {
+            curveActive=false;
+            agent.updateRotation=false;
+            agent.ResetPath();
+            agent.isStopped=true;
+            agent.velocity=Vector3.zero;
+            if(visual!=null) visual.localPosition=visualHome;
+        }
+        void BeginSearch()
+        {
+            target=null;
+            agent.speed=Mathf.Max(0f,walkSpeed);
+            agent.acceleration=patrolAcceleration;
+            state=Behaviour.Idle;
+            waitingToReturn=true;
+            reactionUntil=Time.time+Mathf.Max(0f,returnDelay);
+            StopForReaction();
+        }
         void BeginReturn()
         {
+            waitingToReturn=false;
             target=null; state=Behaviour.Return; curveActive=false; waypointIndex=NearestWaypoint(); nextPath=0; waitUntil=0;
+            if(agent!=null) { agent.speed=Mathf.Max(0f,walkSpeed); agent.acceleration=patrolAcceleration; }
             if(visual!=null) visual.localPosition=visualHome;
             if(ready && agent.isOnNavMesh) agent.ResetPath();
         }
         void Update()
         {
             if(!ready || !agent.isOnNavMesh) return;
-            // Concealment cancels windup and damage immediately, independently of scan frequency.
+            if(waitingToReturn)
+            {
+                agent.isStopped=true;
+                agent.velocity=Vector3.zero;
+                if(Time.time<reactionUntil) return;
+                BeginReturn();
+            }
+            // Concealment cancels movement and pending attacks immediately.
             if(state==Behaviour.Chase || state==Behaviour.Attack)
             {
-                if(target==null || !target.isActiveAndEnabled || target.IsHidden) BeginReturn();
+                if(target==null || !target.CanBeSeenBy(transform.position,target.detectionRadius)) { BeginSearch(); return; }
                 else { Pursue(); return; }
             }
             Patrol();
         }
         void Pursue()
         {
-            bool canStrike=target.CanBeSeenBy(transform.position,attackRange);
-            if(state==Behaviour.Attack)
-            {
-                if(!canStrike) { state=Behaviour.Chase; if(visual!=null) visual.localPosition=visualHome; }
-                else
-                {
-                    if(visual!=null) visual.localPosition=visualHome+Vector3.forward*(.22f*Mathf.Sin(Mathf.Clamp01(1-(strikeAt-Time.time)/Mathf.Max(.05f,attackWindup))*Mathf.PI));
-                    if(Time.time>=strikeAt)
-                    { target.ReceiveAttack(); nextAttack=Time.time+Mathf.Max(.1f,attackCooldown); state=Behaviour.Chase; if(visual!=null) visual.localPosition=visualHome; }
-                    return;
-                }
-            }
-            if(canStrike)
-            {
-                agent.isStopped=true;
-                Vector3 look=Vector3.ProjectOnPlane(target.transform.position-transform.position,Vector3.up);
-                if(look.sqrMagnitude>.001f) transform.rotation=Quaternion.LookRotation(look);
-                if(Time.time>=nextAttack) { state=Behaviour.Attack; strikeAt=Time.time+Mathf.Max(.05f,attackWindup); }
-            }
-            else MoveTo(target.transform.position,chaseSpeed,attackRange*.7f);
+            state=Behaviour.Chase;
+            FaceTarget();
+            agent.acceleration=Mathf.Max(patrolAcceleration,chaseSpeed/Mathf.Max(Time.deltaTime,.0001f));
+            MoveTo(target.transform.position,chaseSpeed,0f);
         }
+
+        void LateUpdate()
+        {
+            UpdateAnimation();
+            Vector3 delta=transform.position-previousPosition;
+            previousPosition=transform.position;
+            if(state==Behaviour.Chase)
+            {
+                FaceTarget();
+                return;
+            }
+            if(!ready || state==Behaviour.Patrol || state==Behaviour.Attack) return;
+            FaceDirection(delta);
+        }
+
+        void UpdateAnimation()
+        {
+            Vector3 delta=Vector3.ProjectOnPlane(transform.position-animationPreviousPosition,Vector3.up);
+            animationPreviousPosition=transform.position;
+            if(animator==null || Time.deltaTime<=0f) return;
+            float speed=delta.magnitude/Time.deltaTime;
+            if(agent!=null && agent.enabled && agent.isOnNavMesh)
+                speed=Mathf.Max(speed,Vector3.ProjectOnPlane(agent.velocity,Vector3.up).magnitude);
+            float value=state==Behaviour.Chase ? 3f :
+                state==Behaviour.Idle || state==Behaviour.Search ? 0f :
+                speed<idleThreshold ? 0f : 1f;
+            animator.SetFloat(AnimationSpeed,value);
+        }
+
+        void FaceTarget()
+        {
+            if(target==null) return;
+            Vector3 direction=Vector3.ProjectOnPlane(target.transform.position-transform.position,Vector3.up);
+            if(direction.sqrMagnitude>.000001f)
+                transform.rotation=Quaternion.LookRotation(direction);
+        }
+
+        void FaceDirection(Vector3 direction)
+        {
+            direction.y=0f;
+            if(direction.sqrMagnitude<.000001f) return;
+            transform.rotation=Quaternion.RotateTowards(transform.rotation,
+                Quaternion.LookRotation(direction),patrolTurnSpeed*Time.deltaTime);
+        }
+
         void StartCurve()
         {
             curveFrom=waypointIndex;
@@ -147,7 +240,13 @@ namespace SunShift
         }
         void Patrol()
         {
-            if(patrolPoints==null || patrolPoints.Length==0) { agent.isStopped=true;return; }
+            if(patrolPoints==null || patrolPoints.Length==0)
+            {
+                if(state==Behaviour.Return && Vector3.ProjectOnPlane(origin-transform.position,Vector3.up).magnitude>.06f)
+                    MoveTo(origin,walkSpeed,.025f);
+                else { agent.ResetPath(); agent.isStopped=true; state=Behaviour.Idle; }
+                return;
+            }
             waypointIndex=Mathf.Clamp(waypointIndex,0,patrolPoints.Length-1);
             if(state==Behaviour.Return)
             {
@@ -155,9 +254,14 @@ namespace SunShift
                 if(Vector3.ProjectOnPlane(goal-transform.position,Vector3.up).magnitude>.06f)
                 {MoveTo(goal,walkSpeed,.025f);return;}
                 agent.ResetPath();agent.isStopped=true;
-                state=Behaviour.Patrol;curveActive=false;waitUntil=Time.time+waypointWait;
+                state=Behaviour.Idle;curveActive=false;waitUntil=Time.time+waypointWait;
             }
-            if(Time.time<waitUntil || patrolPoints.Length<2)return;
+            if(Time.time<waitUntil || patrolPoints.Length<2 || walkSpeed<=0f)
+            {
+                state=Behaviour.Idle;
+                return;
+            }
+            state=Behaviour.Patrol;
             if(!curveActive)StartCurve();
             float remaining=Mathf.Max(0,walkSpeed)*Time.deltaTime;
             // Small arc-length steps preserve curves even at low frame rates; never cut a corner through a wall.
@@ -168,21 +272,30 @@ namespace SunShift
                 if(!NavMesh.SamplePosition(desired,out var sample,.25f,agent.areaMask) ||
                    Vector3.ProjectOnPlane(sample.position-desired,Vector3.up).magnitude>.08f ||
                    NavMesh.Raycast(transform.position,sample.position,out _,agent.areaMask))
-                {CurveBlocked=true;return;}
+                {CurveBlocked=true;state=Behaviour.Idle;return;}
                 Vector3 delta=sample.position-transform.position;
                 agent.Move(delta);
                 if(Vector3.ProjectOnPlane(delta,Vector3.up).sqrMagnitude>.000001f)
                     transform.rotation=Quaternion.RotateTowards(transform.rotation,Quaternion.LookRotation(Vector3.ProjectOnPlane(delta,Vector3.up)),patrolTurnSpeed*Time.deltaTime*step/Mathf.Max(.0001f,walkSpeed*Time.deltaTime));
                 curveDistance=next;remaining-=step;CurveBlocked=false;
-                if(curveDistance>=CurveLength-.0001f) {curveActive=false;waitUntil=Time.time+waypointWait;break;}
+                if(curveDistance>=CurveLength-.0001f) {curveActive=false;state=Behaviour.Idle;waitUntil=Time.time+waypointWait;break;}
             }
         }
         void MoveTo(Vector3 goal,float speed,float stop)
         {
-            agent.updateRotation=true; agent.isStopped=false; agent.speed=Mathf.Max(0,speed); agent.stoppingDistance=stop;
-            if(Time.time<nextPath) return;
-            nextPath=Time.time+Mathf.Max(.05f,repathInterval);
-            if(NavMesh.SamplePosition(goal,out var hit,2,NavMesh.AllAreas)) agent.SetDestination(hit.position);
+            agent.updateRotation=false;
+            agent.isStopped=false;
+            agent.speed=Mathf.Max(0f,speed);
+            agent.autoBraking=state==Behaviour.Return;
+            agent.stoppingDistance=stop;
+            // Retain the current path while the next destination is calculated.
+            // Refresh moving targets promptly instead of running to a stale stopping point.
+            float interval=state==Behaviour.Chase ? Mathf.Min(repathInterval,.1f) : repathInterval;
+            if(Time.time<nextPath && agent.hasPath) return;
+            if(agent.pathPending) return;
+            nextPath=Time.time+Mathf.Max(.02f,interval);
+            if(NavMesh.SamplePosition(goal,out var hit,2f,agent.areaMask))
+                agent.SetDestination(hit.position);
         }
         void OnDrawGizmosSelected()
         {

@@ -26,11 +26,12 @@ namespace SunShift.Editor
             ChineseInspector.Field(serializedObject,"patrolTurnSpeed","巡逻转身速度（度/秒）","巡逻时模型朝向变化的最大速度；越大转身越快，不改变曲线形状。");
             ChineseInspector.Field(serializedObject,"waypointWait","到点停留时间（秒）","到达每个路径点后的停留时间；设为 0 可连续巡逻。");
             ChineseInspector.Field(serializedObject,"repathInterval","追击／返回寻路间隔（秒）","重新计算导航目标的间隔；越小追踪越及时，寻路开销也越高。不影响曲线巡逻。");
-            ChineseInspector.Field(serializedObject,"attackRange","攻击距离（米）","与暴露的老鼠距离小于该值且满足视线条件时，停止移动并准备攻击。");
-            ChineseInspector.Field(serializedObject,"attackWindup","攻击前摇（秒）","准备攻击到实际命中的时间。期间老鼠进入阴影、离开攻击范围或视线受阻，会取消这次攻击。");
-            ChineseInspector.Field(serializedObject,"attackCooldown","攻击冷却（秒）","一次命中后，到下一次允许开始攻击的等待时间；下一次攻击仍需经过前摇。");
+            ChineseInspector.Section("索敌缓冲");
+            ChineseInspector.Field(serializedObject,"returnDelay","脱战后等待（秒）","玩家进入阴影后原地等待，再以巡逻速度返回最近路径点；没有路线时返回出生位置。");
             ChineseInspector.Section("模型与运行状态");
-            ChineseInspector.Field(serializedObject,"visual","路人模型","用于攻击前探动作的子物体，当前为灰色胶囊模型，通常无需修改。");
+            ChineseInspector.Field(serializedObject,"animator","角色 Animator","绑定模型上的 Animator；留空时自动查找子物体。");
+            ChineseInspector.Field(serializedObject,"idleThreshold","静止速度阈值","非追击状态低于此速度时播放 Idle。");
+            ChineseInspector.Field(serializedObject,"visual","路人模型","角色模型子物体。抓捕由碰撞接触触发，不使用攻击前摇或攻击距离。");
             serializedObject.ApplyModifiedProperties();
             var person=(PedestrianController)target;
             using(new EditorGUI.DisabledScope(true))

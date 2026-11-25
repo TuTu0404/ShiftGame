@@ -153,7 +153,7 @@ namespace SunShift.Editor
 
             int count = Mathf.Min(ui.tiles.Length, SunShiftPhoneApps.LauncherLabels.Length);
             ui.launcherAppCount = count;
-            ui.appDisplayOrder = new[] { 0, 1, 3, 4, 5, 6, 7, -1, 8, 2, 9 };
+            ui.appDisplayOrder = new[] { 0, 1, 3, 4, 5, 6, 7, 10, 8, 2, 9 };
             ui.rows = Mathf.Max(2, Mathf.CeilToInt(count / (float)ui.columns));
             if (ui.launcherTime == null)
                 ui.launcherTime = NewText(ui.device, "LauncherTime", "00:00", 58,

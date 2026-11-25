@@ -36,6 +36,9 @@ namespace SunShift.Editor
                 case PedestrianController.Behaviour.Chase:return "追击老鼠";
                 case PedestrianController.Behaviour.Attack:return "准备攻击";
                 case PedestrianController.Behaviour.Return:return "返回路径点";
+                case PedestrianController.Behaviour.Alert:return "发现玩家，等待追击";
+                case PedestrianController.Behaviour.Search:return "丢失玩家，等待返回";
+                case PedestrianController.Behaviour.Idle:return "静止";
                 default:return "未知";
             }
         }
