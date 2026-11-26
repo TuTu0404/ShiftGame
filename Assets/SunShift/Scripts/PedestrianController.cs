@@ -62,6 +62,13 @@ namespace SunShift
         [Header("动画")]
         public Animator animator;
         [Min(0f)] public float idleThreshold=.08f;
+        [Header("头顶提示")]
+        [Min(0f)] public float noticeDuration=2f;
+        [Min(0f)] public float noticeHeight=.35f;
+        [Min(1f)] public float noticeSize=40f;
+        TMPro.TextMeshPro noticeLabel;
+        Renderer[] noticeRenderers;
+        float noticeUntil;
         static readonly int AnimationSpeed=Animator.StringToHash("Speed");
         Vector3 animationPreviousPosition;
         [SerializeField] Behaviour state;
@@ -85,7 +92,7 @@ namespace SunShift
             if(animator==null) animator=GetComponentInChildren<Animator>();
             if(animator!=null) { animator.applyRootMotion=false; animator.SetFloat(AnimationSpeed,0f); }
         }
-        void OnDisable() { if(animator!=null) animator.SetFloat(AnimationSpeed,0f); Active.Remove(this); target=null; if(visual!=null) visual.localPosition=visualHome; }
+        void OnDisable() { if(noticeLabel!=null) noticeLabel.gameObject.SetActive(false); if(animator!=null) animator.SetFloat(AnimationSpeed,0f); Active.Remove(this); target=null; if(visual!=null) visual.localPosition=visualHome; }
         void Start()
         {
             origin=transform.position; rotation=transform.rotation;
@@ -111,6 +118,7 @@ namespace SunShift
         {
             if(!ready || target!=null || rat==null || !rat.CanBeSeenBy(transform.position,rat.detectionRadius)) return;
             target=rat;
+            ShowNotice("!",new Color(1f,.25f,.12f));
             waitingToReturn=false;
             agent.speed=Mathf.Max(0f,chaseSpeed);
             // Reach the requested speed within one navigation frame, preserving path following and avoidance.
@@ -141,6 +149,7 @@ namespace SunShift
         }
         void BeginSearch()
         {
+            ShowNotice("?",new Color(1f,.85f,.2f));
             target=null;
             agent.speed=Mathf.Max(0f,walkSpeed);
             agent.acceleration=patrolAcceleration;
@@ -185,6 +194,7 @@ namespace SunShift
 
         void LateUpdate()
         {
+            UpdateNotice();
             UpdateAnimation();
             Vector3 delta=transform.position-previousPosition;
             previousPosition=transform.position;
@@ -195,6 +205,51 @@ namespace SunShift
             }
             if(!ready || state==Behaviour.Patrol || state==Behaviour.Attack) return;
             FaceDirection(delta);
+        }
+
+        void ShowNotice(string symbol,Color color)
+        {
+            if(noticeLabel==null)
+            {
+                noticeRenderers=GetComponentsInChildren<Renderer>(true);
+                var labelObject=new GameObject("AwarenessNotice");
+                labelObject.transform.SetParent(transform,false);
+                noticeLabel=labelObject.AddComponent<TMPro.TextMeshPro>();
+                noticeLabel.font=SunShiftPhoneTypography.Font;
+                noticeLabel.fontSize=noticeSize;
+                noticeLabel.fontStyle=TMPro.FontStyles.Bold;
+                noticeLabel.alignment=TMPro.TextAlignmentOptions.Center;
+                noticeLabel.rectTransform.sizeDelta=new Vector2(2f,2f);
+                noticeLabel.transform.localScale=Vector3.one*.15f;
+                noticeLabel.renderer.sortingOrder=10;
+            }
+            noticeLabel.text=symbol;
+            noticeLabel.color=color;
+            noticeUntil=Time.time+Mathf.Max(0f,noticeDuration);
+            noticeLabel.gameObject.SetActive(noticeDuration>0f);
+            UpdateNotice();
+        }
+
+        void UpdateNotice()
+        {
+            if(noticeLabel==null || !noticeLabel.gameObject.activeSelf) return;
+            noticeLabel.fontSize=noticeSize;
+            if(Time.time>=noticeUntil)
+            {
+                noticeLabel.gameObject.SetActive(false);
+                return;
+            }
+            float top=transform.position.y+(agent==null?2f:agent.height);
+            bool hasBounds=false;
+            foreach(var model in noticeRenderers)
+            {
+                if(model==null || !model.enabled || !model.gameObject.activeInHierarchy) continue;
+                top=hasBounds?Mathf.Max(top,model.bounds.max.y):model.bounds.max.y;
+                hasBounds=true;
+            }
+            noticeLabel.transform.position=new Vector3(transform.position.x,top+noticeHeight,transform.position.z);
+            var camera=Camera.main;
+            if(camera!=null) noticeLabel.transform.rotation=camera.transform.rotation;
         }
 
         void UpdateAnimation()

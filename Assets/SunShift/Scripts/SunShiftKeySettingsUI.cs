@@ -110,6 +110,8 @@ namespace SunShift
 
         void Update()
         {
+            if (SunShiftSceneTransition.IsRunning) return;
+            if (SunShiftPauseMenu.IsPaused || (SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Escape))) return;
             if (!visible) return;
             if (!SunShiftControls.Capturing)
             {

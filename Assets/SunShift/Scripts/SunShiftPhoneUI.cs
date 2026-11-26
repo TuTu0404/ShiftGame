@@ -154,7 +154,7 @@ namespace SunShift
                 return;
             }
 
-            if (!SunShiftKeySettingsUI.IsOpen &&
+            if (!SunShiftSceneTransition.IsRunning && !SunShiftPauseMenu.IsPaused && !SunShiftKeySettingsUI.IsOpen &&
                 (SunShiftControls.Down(SunShiftAction.Phone) || (!SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Home))))
                 SetEnlarged(!IsEnlarged);
 

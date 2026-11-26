@@ -299,8 +299,44 @@ namespace SunShift
         float notificationUntil;
         float notificationStarted;
         CanvasGroup notificationGroup;
+        Button notificationButton;
+        SunShiftPhoneApp notificationSource;
         Image orderBadge;
+        Image storeBadge;
+        int affordableApps;
+        bool pendingStoreNotice;
         bool pendingOrderNotice;
+
+        void RefreshStoreAvailability()
+        {
+            int mask = (!fitnessUnlocked && Balance >= 100 ? 1 : 0) |
+                (!weatherUnlocked && Balance >= 150 ? 2 : 0) |
+                (!satelliteUnlocked && Balance >= 200 ? 4 : 0);
+            if ((mask & ~affordableApps) != 0) pendingStoreNotice = true;
+            affordableApps = mask;
+            if (mask == 0 || (page != null && current == SunShiftPhoneApp.Store)) pendingStoreNotice = false;
+            if (storeBadge == null && mask != 0 && phone.tiles.Length > (int)SunShiftPhoneApp.Store)
+            {
+                var rect = Rect(phone.tiles[(int)SunShiftPhoneApp.Store].transform, "Store Unlock Dot", 0, 0, 12, 12);
+                rect.anchorMin = rect.anchorMax = Vector2.one;
+                rect.pivot = Vector2.one * .5f;
+                rect.anchoredPosition = new Vector2(-2, -2);
+                storeBadge = AddPanel(rect, new Color32(245, 60, 73, 255), false, 6);
+            }
+            if (storeBadge != null) storeBadge.gameObject.SetActive(mask != 0);
+        }
+
+        void OpenNotification()
+        {
+            if (Time.unscaledTime >= notificationUntil || SunShiftCaughtUI.IsCaught ||
+                SunShiftKeySettingsUI.IsOpen || !IsAppUnlocked(notificationSource)) return;
+            int index = (int)notificationSource;
+            if (index < 0 || index >= AppNames.Length) return;
+            notificationUntil = 0;
+            notificationGroup.blocksRaycasts = false;
+            notification.transform.parent.gameObject.SetActive(false);
+            OpenApp(index);
+        }
         [Header("应用解锁")]
         [InspectorName("健身已解锁"), Tooltip("勾选后可使用翻滚。初始按键为空格，可在按键设置中修改。")] public bool fitnessUnlocked;
         [InspectorName("卫星电话已解锁"), Tooltip("勾选后可将太阳方向切换 180 度。初始按键为 T。")] public bool satelliteUnlocked;
@@ -333,6 +369,7 @@ namespace SunShift
 
         void OnGUI()
         {
+            if (SunShiftPauseMenu.IsPaused) return;
             if (!Application.isPlaying || !showUnlockDebug || !(Application.isEditor || Debug.isDebugBuild)) return;
             var style = new GUIStyle(GUI.skin.button) { font = font != null ? font.sourceFontFile : null, fontSize = 16 };
             var title = new GUIStyle(GUI.skin.label) { font = font != null ? font.sourceFontFile : null, fontSize = 16 };
@@ -395,6 +432,8 @@ namespace SunShift
 
         void Update()
         {
+            if (SunShiftSceneTransition.IsRunning) return;
+            if (SunShiftPauseMenu.IsPaused || (SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Escape))) return;
             if (SunShiftCaughtUI.IsCaught) return;
             if (SunShiftKeySettingsUI.IsOpen) return;
             if (SunShiftControls.PhoneGamepadFocus && page == null && Input.GetKeyDown(KeyCode.JoystickButton1))
@@ -448,7 +487,11 @@ namespace SunShift
                 var rect = Rect(phone.device, "Notification", 20, 45, 280, 65);
                 notificationGroup = rect.gameObject.AddComponent<CanvasGroup>();
                 notificationGroup.blocksRaycasts = false;
-                AddPanel(rect, new Color32(35, 49, 70, 255), false, 12);
+                var background = AddPanel(rect, new Color32(35, 49, 70, 255), true, 12);
+                notificationButton = rect.gameObject.AddComponent<Button>();
+                notificationButton.targetGraphic = background;
+                notificationButton.onClick.AddListener(OpenNotification);
+                notificationButton.navigation = new Navigation { mode = Navigation.Mode.None };
                 var iconRect = Rect(rect, "App Icon", 12, 15, 35, 35);
                 notificationIconBackground = AddPanel(iconRect, Color.white, false, 9);
                 var glyph = Rect(iconRect, "Glyph", 4, 4, 27, 27);
@@ -462,6 +505,8 @@ namespace SunShift
                 notification.raycastTarget = false;
             }
             notificationIcon.SetApp(source);
+            notificationSource = source;
+            notificationButton.interactable = (int)source >= 0 && (int)source < AppNames.Length && IsAppUnlocked(source);
             notificationIcon.color = source == SunShiftPhoneApp.Food ? new Color32(45, 36, 23, 255) : Color.white;
             notificationIconBackground.color = LauncherColor((int)source);
             notification.text = message;
@@ -638,6 +683,9 @@ namespace SunShift
             markerStates.Clear();
             if (notification != null) Destroy(notification.transform.parent.gameObject);
             if (orderBadge != null) Destroy(orderBadge.gameObject);
+            if (storeBadge != null) Destroy(storeBadge.gameObject);
+            affordableApps = 0;
+            pendingStoreNotice = false;
             phone.AppTapped -= OpenApp;
             if (phone.screen != null) phone.screen.color = launcherColor;
             ClosePage();
@@ -651,6 +699,8 @@ namespace SunShift
 
         void LateUpdate()
         {
+            if (SunShiftSceneTransition.IsRunning) return;
+            if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
             if (SunShiftCaughtUI.IsCaught) return;
             SunShiftControls.MenuOpen = SunShiftKeySettingsUI.IsOpen || page != null || phone.IsEnlarged;
             var events = UnityEngine.EventSystems.EventSystem.current;
@@ -663,7 +713,13 @@ namespace SunShift
             }
             UpdateDeliveryProgress();
             RefreshMap();
-            if (pendingOrderNotice && page == null && Time.unscaledTime >= notificationUntil)
+            RefreshStoreAvailability();
+            if (pendingStoreNotice && !SunShiftKeySettingsUI.IsOpen && Time.unscaledTime >= notificationUntil)
+            {
+                pendingStoreNotice = false;
+                ShowAppNotification("有可解锁的新内容", SunShiftPhoneApp.Store);
+            }
+            else if (pendingOrderNotice && page == null && Time.unscaledTime >= notificationUntil)
             {
                 pendingOrderNotice = false;
                 if (HasAvailableOrder) ShowNewOrderNotification();
@@ -676,6 +732,7 @@ namespace SunShift
                 float ease = 1 - Mathf.Pow(1 - enter, 3);
                 float exit = Mathf.Clamp01((notificationUntil - Time.unscaledTime) / .22f);
                 notificationGroup.alpha = ease * exit;
+                notificationGroup.blocksRaycasts = notificationButton.interactable && ease > .9f && exit > .5f;
                 ((RectTransform)notification.transform.parent).anchoredPosition =
                     new Vector2(20, Mathf.Lerp(70, -45, ease) + (1 - exit) * 25);
             }

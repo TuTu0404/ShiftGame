@@ -6,6 +6,12 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/SunShift/Scenes/SunShiftMainMenu.unity
+    guid: ad5b798f612f79e4f8027aef44a4acea
+  - enabled: 1
+    path: Assets/SunShift/Scenes/SunShiftCityWhitebox 2_1.unity
+    guid: 4fc00f353de33ce4b9037a6bfb28567c
+  - enabled: 0
     path: Assets/SunShift/Scenes/SunShiftCityWhitebox.unity
     guid: 3d3bc4161f0797e448c5df19912ab7bf
   m_configObjects: {}

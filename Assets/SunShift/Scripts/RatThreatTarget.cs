@@ -71,7 +71,7 @@ namespace SunShift
         }
         public void ReceiveAttack()
         {
-            if(IsHidden || !isActiveAndEnabled || SunShiftCaughtUI.IsCaught) return;
+            if(IsHidden || !isActiveAndEnabled || SunShiftCaughtUI.IsCaught || SunShiftPauseMenu.IsPaused || SunShiftSceneTransition.IsRunning) return;
             hitsReceived++; flashUntil=Time.time+hitFlashDuration;
             GetComponent<SunShiftCaughtUI>().Show();
             onAttacked.Invoke();

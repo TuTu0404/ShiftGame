@@ -58,6 +58,9 @@ namespace SunShift
         }
 
         public bool PlayerInside { get { return phase == Phase.Opening || phase == Phase.Inside || phase == Phase.Closing; } }
+        public bool CanInteract => isActiveAndEnabled && phase == Phase.Closed &&
+                                   city != null && city.actor != null && PlayerNear() &&
+                                   !SunShiftControls.GameplayBlocked;
 
         void Update()
         {
@@ -72,8 +75,7 @@ namespace SunShift
 
         void TickClosed()
         {
-            if (!PlayerNear()) return;
-            if (!SunShiftControls.GameplayBlocked && SunShiftControls.Down(SunShiftAction.Interact)) BeginEnter();
+            if (CanInteract && SunShiftControls.Down(SunShiftAction.Interact)) BeginEnter();
         }
 
         void BeginEnter()
@@ -182,6 +184,7 @@ namespace SunShift
 
         void OnGUI()
         {
+            if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
             if (!Application.isPlaying) return;
             string hint = null;
             if (phase == Phase.Closed && PlayerNear())

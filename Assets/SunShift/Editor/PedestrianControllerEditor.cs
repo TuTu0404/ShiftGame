@@ -28,6 +28,10 @@ namespace SunShift.Editor
             ChineseInspector.Field(serializedObject,"repathInterval","追击／返回寻路间隔（秒）","重新计算导航目标的间隔；越小追踪越及时，寻路开销也越高。不影响曲线巡逻。");
             ChineseInspector.Section("索敌缓冲");
             ChineseInspector.Field(serializedObject,"returnDelay","脱战后等待（秒）","玩家进入阴影后原地等待，再以巡逻速度返回最近路径点；没有路线时返回出生位置。");
+            ChineseInspector.Section("头顶提示");
+            ChineseInspector.Field(serializedObject,"noticeSize","符号大小","头顶感叹号和问号的字体大小。");
+            ChineseInspector.Field(serializedObject,"noticeDuration","提示持续时间（秒）","发现玩家显示感叹号，丢失目标显示问号；再次切换时重新计时，0 为关闭。");
+            ChineseInspector.Field(serializedObject,"noticeHeight","头顶间距（米）","提示相对角色模型顶部的高度。");
             ChineseInspector.Section("模型与运行状态");
             ChineseInspector.Field(serializedObject,"animator","角色 Animator","绑定模型上的 Animator；留空时自动查找子物体。");
             ChineseInspector.Field(serializedObject,"idleThreshold","静止速度阈值","非追击状态低于此速度时播放 Idle。");
