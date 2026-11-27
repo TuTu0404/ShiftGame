@@ -47401,7 +47401,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   followCamera: {fileID: 1859087005}
   overviewCamera: {fileID: 768123858}
-  playSize: 15
+  playSize: 10.5
   overviewSize: 44
   overview: 0
 --- !u!81 &1347001425
@@ -47447,7 +47447,7 @@ Camera:
   far clip plane: 250
   field of view: 40
   orthographic: 1
-  orthographic size: 15
+  orthographic size: 10.5
   m_Depth: 0
   m_CullingMask:
     serializedVersion: 2
@@ -65164,7 +65164,7 @@ MonoBehaviour:
     CustomLookAtTarget: 0
   Lens:
     FieldOfView: 40
-    OrthographicSize: 15
+    OrthographicSize: 10.5
     NearClipPlane: 0.1
     FarClipPlane: 250
     Dutch: 0
