@@ -14,6 +14,7 @@ namespace SunShift
         RectTransform panel;
         CanvasGroup group;
         Button resume;
+        TMP_Text checkpointTitle;
         TMP_Text checkpointStatus;
         float openedAt;
         float previousTimeScale;
@@ -22,7 +23,6 @@ namespace SunShift
         GameObject previousSelection;
         bool previousNavigation;
         bool navigationCaptured;
-        Sprite rounded;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetState() { IsPaused = false; }
@@ -40,6 +40,7 @@ namespace SunShift
 
         void Update()
         {
+            if (SunShiftQuitDialog.IsOpen || SunShiftControls.Suppressed) return;
             if (SunShiftSceneTransition.IsRunning || SunShiftCaughtUI.IsCaught || SunShiftControls.Capturing) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
@@ -84,7 +85,9 @@ namespace SunShift
             openedAt = Time.unscaledTime;
             group.alpha = 0;
             var phone = FindObjectOfType<SunShiftPhoneApps>();
-            checkpointStatus.text = phone != null && phone.HasCheckpoint ? "将从最近一次井盖存档恢复进度" : "尚无井盖存档，将从本次游戏起点开始";
+            bool saved = phone != null && phone.HasCheckpoint;
+            checkpointTitle.text = saved ? "最近存档 · 井盖" : "本次游戏起点";
+            checkpointStatus.text = saved ? "重新开始时回到最近的井盖存档点。" : "尚无井盖存档，将从本次起点重新开始。";
             if (events != null) events.SetSelectedGameObject(resume.gameObject);
         }
 
@@ -104,6 +107,19 @@ namespace SunShift
 
         public void QuitGame()
         {
+            if (!IsPaused || SunShiftQuitDialog.IsOpen) return;
+            group.alpha = 0;
+            group.interactable = group.blocksRaycasts = false;
+            SunShiftQuitDialog.Open(ConfirmQuit, () =>
+            {
+                if (group == null) return;
+                group.alpha = 1;
+                group.interactable = group.blocksRaycasts = true;
+            });
+        }
+
+        void ConfirmQuit()
+        {
             Hide(false);
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -116,6 +132,7 @@ namespace SunShift
         {
             if (!IsPaused || overlay == null || !overlay.activeSelf) return;
             overlay.SetActive(false);
+            group.interactable = group.blocksRaycasts = true;
             IsPaused = false;
             Time.timeScale = previousTimeScale;
             Cursor.lockState = previousCursorLock;
@@ -133,74 +150,24 @@ namespace SunShift
 
         void Build()
         {
-            var phone = FindObjectOfType<SunShiftPhoneUI>();
-            if (phone != null && phone.screen != null) rounded = phone.screen.sprite;
-            var root = Rect(transform, "Pause Overlay", 0, 0, 0, 0);
-            root.anchorMin = Vector2.zero; root.anchorMax = Vector2.one;
-            root.offsetMin = root.offsetMax = Vector2.zero;
-            Image(root, new Color(.015f, .025f, .045f, .76f), 0);
+            var root = SunShiftMenuTicket.Backdrop(transform, "Pause Overlay", .78f);
             overlay = root.gameObject;
             group = overlay.AddComponent<CanvasGroup>();
-            var shadow = Rect(root, "Panel Shadow", 0, 0, 640, 584);
-            Center(shadow);
-            shadow.anchoredPosition = new Vector2(0, -10);
-            Image(shadow, new Color(0, 0, 0, .28f), 26).raycastTarget = false;
-            panel = Rect(root, "Pause Panel", 0, 0, 620, 560);
-            Center(panel);
-            Image(panel, new Color32(22, 32, 47, 255), 24);
-            Image(Rect(panel, "Accent", 46, 38, 44, 4), new Color32(247, 185, 67, 255), 2).raycastTarget = false;
-            Label(panel, "游戏已暂停", 46, 63, 528, 58, 38, Color.white);
-            checkpointStatus = Label(panel, "", 46, 130, 528, 34, 17, new Color32(160, 178, 197, 255));
-            resume = Button(panel, "继续游戏", 194, new Color32(38, 139, 132, 255), ContinueGame);
-            Button(panel, "从存档点开始", 288, new Color32(61, 70, 82, 255), RestartCheckpoint);
-            Button(panel, "退出游戏", 382, new Color32(65, 43, 51, 255), QuitGame);
-            Label(panel, "Esc / B 返回   ·   A 确认", 46, 491, 528, 30, 16, new Color32(150, 168, 188, 255));
+            panel = SunShiftMenuTicket.Paper(root, "Pause Panel", "PausePaper", 500, 463);
+            SunShiftMenuTicket.Artwork(panel, "暖阳搪瓷杯", "BreakMug", 361, 9, 118, 106);
+            SunShiftMenuTicket.Label(panel, "骑手休息票", 59, 12, 94, 19, 15, SunShiftMenuTicket.Cream, true);
+            SunShiftMenuTicket.Label(panel, "歇一小会儿", 32, 45, 314, 53, 41, SunShiftMenuTicket.Ink, true);
+            SunShiftMenuTicket.Label(panel, "喘口气，外卖还热着。", 34, 102, 300, 23, 18, SunShiftMenuTicket.Muted);
+            resume = SunShiftMenuTicket.Action(panel, "继续游戏", new Rect(23, 151, 453, 72), 29, 0, ContinueGame);
+            var restart = SunShiftMenuTicket.Action(panel, "从存档点开始", new Rect(25, 248, 220, 57), 19, 9, RestartCheckpoint);
+            var quit = SunShiftMenuTicket.Action(panel, "退出游戏", new Rect(255, 246, 217, 57), 20, 6.5f, QuitGame);
+            SunShiftMenuTicket.Navigation(resume, down: restart);
+            SunShiftMenuTicket.Navigation(restart, up: resume, right: quit);
+            SunShiftMenuTicket.Navigation(quit, up: resume, left: restart);
+            checkpointTitle = SunShiftMenuTicket.Label(panel, "最近存档 · 井盖", 84, 322, 382, 23, 18, SunShiftMenuTicket.Ink, true);
+            checkpointStatus = SunShiftMenuTicket.Label(panel, "重新开始时回到最近的井盖存档点。", 84, 353, 392, 21, 16, SunShiftMenuTicket.Muted);
+            SunShiftMenuTicket.Label(panel, "ESC / 手柄 B 返回     A 确认", 34, 416, 425, 19, 15, SunShiftMenuTicket.Muted);
             overlay.SetActive(false);
-        }
-
-        static void Center(RectTransform rect) { rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f; }
-        static RectTransform Rect(Transform parent, string name, float x, float y, float w, float h)
-        {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
-            rect.anchoredPosition = new Vector2(x, -y);
-            rect.sizeDelta = new Vector2(w, h);
-            return rect;
-        }
-        Image Image(RectTransform rect, Color color, float radius)
-        {
-            var image = rect.gameObject.AddComponent<Image>();
-            image.sprite = rounded;
-            image.type = UnityEngine.UI.Image.Type.Sliced;
-            image.pixelsPerUnitMultiplier = radius > 0 ? 32 / radius : 32;
-            image.color = color;
-            return image;
-        }
-        static TMP_Text Label(Transform parent, string value, float x, float y, float w, float h, int size, Color color)
-        {
-            var text = Rect(parent, value, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
-            text.font = SunShiftPhoneTypography.Font;
-            text.text = value; text.fontSize = size; text.color = color;
-            text.alignment = TextAlignmentOptions.Left;
-            text.raycastTarget = false;
-            return text;
-        }
-        Button Button(Transform parent, string title, float y, Color color, UnityEngine.Events.UnityAction action)
-        {
-            var rect = Rect(parent, title, 46, y, 528, 74);
-            var image = Image(rect, color, 12);
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            var colors = button.colors;
-            colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
-            colors.selectedColor = new Color(1.3f, 1.3f, 1.3f);
-            colors.pressedColor = new Color(.8f, .9f, .95f);
-            colors.colorMultiplier = 1;
-            button.colors = colors;
-            button.onClick.AddListener(action);
-            Label(rect, title, 24, 0, 480, 74, 24, Color.white);
-            return button;
         }
     }
 }

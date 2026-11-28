@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 using Text = TMPro.TMP_Text;
 
@@ -67,6 +69,10 @@ namespace SunShift
         [Tooltip("主屏幕顶部大时钟的字体大小，调整后立即生效。")]
         [Min(1)] public int launcherTimeFontSize = 57;
         public Text launcherTime;
+        [Tooltip("主屏幕时间下方的简短问候语。")]
+        public Text launcherCaption;
+        [Tooltip("主屏幕底部的手机快捷键提示。")]
+        public Text launcherHint;
         [Tooltip("是否显示底部托盘")]
         public bool showDock = true;                                  // 底部半透明圆角托盘（目前只是装饰）
         [Tooltip("底部托盘高度")]
@@ -95,7 +101,9 @@ namespace SunShift
         [HideInInspector] public int[] appDisplayOrder = new int[0];
 
         public event System.Action<int> AppTapped;    // 点某个 App 时回调，参数是图标序号
+        readonly List<KeyValuePair<Button, UnityAction>> launcherBindings = new List<KeyValuePair<Button, UnityAction>>();
         internal bool LauncherVisible { get; set; } = true;
+        internal System.Action LayoutTicketSkin { get; set; }
 
         public bool IsEnlarged { get; private set; }  // 当前是否处于放大状态（只读，用 SetEnlarged 改）
 
@@ -108,9 +116,66 @@ namespace SunShift
         public float verticalOffset;
         float scale = 1f;
 
-        void OnEnable() { ResolveClockSunlight(); ApplyLayout(); RefreshClock(); }
+        public static readonly Color32 ThemeInk = new Color32(73, 51, 40, 255);
+        public static readonly Color32 ThemeMuted = new Color32(138, 113, 91, 255);
+        public static readonly Color32 ThemeCream = new Color32(255, 246, 227, 255);
+        public static readonly Color32 ThemePaper = new Color32(243, 228, 199, 255);
+        public static readonly Color32 ThemeSun = new Color32(248, 191, 76, 255);
+        public static readonly Color32 ThemeWood = new Color32(164, 103, 54, 255);
+        public static readonly Color32 ThemeOlive = new Color32(109, 121, 81, 255);
 
-        void OnValidate() { ApplyLayout(); RefreshClock(); }
+        void OnEnable()
+        {
+            BindLauncherButtons();
+            ResolveClockSunlight();
+            ApplyTheme();
+            ApplyLayout();
+            RefreshClock();
+        }
+
+        void OnDisable() { UnbindLauncherButtons(); }
+
+        void OnValidate() { ApplyTheme(); ApplyLayout(); RefreshClock(); }
+
+        public void ApplyTheme()
+        {
+            if (body != null) body.color = ThemeSun;
+            if (screen != null) screen.color = ThemeCream;
+            if (notch != null) notch.color = ThemeInk;
+            if (homeBar != null) homeBar.color = ThemeInk;
+            if (dock != null) dock.color = ThemePaper;
+            foreach (var label in new[] { statusTime, statusBattery, launcherTime })
+                if (label != null) label.color = ThemeInk;
+            if (launcherCaption != null) launcherCaption.color = ThemeOlive;
+            if (launcherHint != null) launcherHint.color = ThemeMuted;
+            if (readout != null) readout.color = ThemeMuted;
+            if (dots != null) for (int i = 0; i < dots.Length; i++)
+                if (dots[i] != null) dots[i].color = i == 0 ? ThemeOlive : ThemePaper;
+            if (tiles != null) for (int i = 0; i < tiles.Length; i++)
+            {
+                if (tiles[i] == null) continue;
+                tiles[i].color = SunShiftPhoneApps.LauncherColor(i);
+                var icon = tiles[i].GetComponentInChildren<SunShiftPhoneIcon>(true);
+                if (icon != null) icon.color = ThemeInk;
+                var button = tiles[i].GetComponent<Button>();
+                if (button != null)
+                {
+                    var colors = button.colors;
+                    colors.normalColor = Color.white;
+                    colors.highlightedColor = new Color(1f, .94f, .79f);
+                    colors.selectedColor = new Color(1f, .9f, .64f);
+                    colors.pressedColor = new Color(.86f, .76f, .6f);
+                    button.colors = colors;
+                }
+                if (labels != null && i < labels.Length && labels[i] != null) labels[i].color = ThemeInk;
+                if (glyphs != null && i < glyphs.Length && glyphs[i] != null) glyphs[i].color = ThemeInk;
+            }
+            if (Application.isPlaying)
+            {
+                var apps = GetComponent<SunShiftPhoneApps>();
+                if (apps != null) apps.RefreshLocks();
+            }
+        }
 
         void ResolveClockSunlight()
         {
@@ -132,8 +197,11 @@ namespace SunShift
             }
         }
 
-        void Awake()
+        void BindLauncherButtons()
         {
+            // Runtime UnityEvent listeners are lost on script reload. OnEnable runs again;
+            // Awake does not, and this ExecuteAlways component also awakens in edit mode.
+            UnbindLauncherButtons();
             if (!Application.isPlaying || tiles == null) return;
             for (int i = 0; i < tiles.Length; i++)
             {
@@ -141,8 +209,18 @@ namespace SunShift
                 var button = tiles[i].GetComponent<Button>();
                 if (button == null) continue;
                 int index = i;
-                button.onClick.AddListener(() => Tap(index));
+                UnityAction callback = () => Tap(index);
+                button.onClick.AddListener(callback);
+                launcherBindings.Add(new KeyValuePair<Button, UnityAction>(button, callback));
             }
+        }
+
+        void UnbindLauncherButtons()
+        {
+            // Remove only our callbacks; preserve any authored or external listeners.
+            foreach (var binding in launcherBindings)
+                if (binding.Key != null) binding.Key.onClick.RemoveListener(binding.Value);
+            launcherBindings.Clear();
         }
 
         void Update()
@@ -178,7 +256,7 @@ namespace SunShift
             float w = Mathf.Max(120f, phoneSize.x);
             float h = Mathf.Max(180f, phoneSize.y);
             device.sizeDelta = new Vector2(w, h);
-            device.anchoredPosition = screenMargin;
+            if (LayoutTicketSkin == null) device.anchoredPosition = screenMargin;
             device.localScale = Vector3.one * (Application.isPlaying ? scale : 1f);
 
             Corner(body, bodyRadius);
@@ -189,6 +267,12 @@ namespace SunShift
             Place(screen, pad, pad, screenW, screenH);
             Corner(screen, Mathf.Max(0f, bodyRadius - pad * .6f));
 
+            if (LayoutTicketSkin != null)
+            {
+                LayoutTicketSkin();
+                return;
+            }
+
             float screenTop = pad + screenH;
             float screenBottom = pad;
 
@@ -198,9 +282,9 @@ namespace SunShift
                 notch.gameObject.SetActive(showNotch);
                 if (showNotch)
                 {
-                    float notchW = Mathf.Min(screenW * .34f, 110f);
-                    float notchH = Mathf.Min(statusBarHeight * .68f, 24f);
-                    Place(notch, pad + (screenW - notchW) * .5f, screenTop - notchH * .5f, notchW, notchH);
+                    float notchW = Mathf.Min(screenW * .21f, 66f);
+                    float notchH = 5f;
+                    Place(notch, pad + (screenW - notchW) * .5f, screenTop - 10f, notchW, notchH);
                     Corner(notch, notchH * .5f);
                 }
             }
@@ -212,10 +296,10 @@ namespace SunShift
                 if (showStatusBar)
                 {
                     float barY = screenTop - statusBarHeight;
-                    Place(statusTime, pad + 22f, barY + 4f, screenW * .5f, statusBarHeight - 8f);
-                    statusTime.fontSize = Mathf.RoundToInt(Mathf.Clamp(statusBarHeight * .44f, 8f, 26f));
-                    Place(statusBattery, pad + screenW * .5f - 22f, barY + 4f, screenW * .5f, statusBarHeight - 8f);
-                    statusBattery.fontSize = Mathf.RoundToInt(Mathf.Clamp(statusBarHeight * .34f, 7f, 20f));
+                    Place(statusTime, pad + 18f, barY + 2f, screenW * .5f, statusBarHeight - 12f);
+                    statusTime.fontSize = Mathf.RoundToInt(Mathf.Clamp(statusBarHeight * .3f, 8f, 16f));
+                    Place(statusBattery, pad + screenW * .5f - 18f, barY + 2f, screenW * .5f, statusBarHeight - 12f);
+                    statusBattery.fontSize = Mathf.RoundToInt(Mathf.Clamp(statusBarHeight * .3f, 8f, 16f));
                 }
             }
 
@@ -234,11 +318,11 @@ namespace SunShift
 
             if (homeBar != null)
             {
-                homeBar.gameObject.SetActive(dockOn);
-                if (dockOn)
+                homeBar.gameObject.SetActive(true);
+                if (homeBar.gameObject.activeSelf)
                 {
                     float barW = screenW * .34f;
-                    Place(homeBar, pad + (screenW - barW) * .5f, screenBottom + 4f, barW, 4f);
+                    Place(homeBar, pad + (screenW - barW) * .5f, screenBottom + 8f, barW, 4f);
                     Corner(homeBar, 2f);
                 }
             }
@@ -258,7 +342,20 @@ namespace SunShift
                 launcherTime.enableAutoSizing = true;
                 launcherTime.fontSizeMax = Mathf.Max(1, launcherTimeFontSize);
                 launcherTime.fontSizeMin = Mathf.Min(24, launcherTime.fontSizeMax);
+                if (launcherCaption != null)
+                {
+                    launcherCaption.gameObject.SetActive(LauncherVisible);
+                    Place(launcherCaption, gridLeft, gridTop - headerHeight + 9f - verticalOffset,
+                        gridRight - gridLeft, 32f);
+                    launcherCaption.fontSize = 13;
+                }
                 gridTop -= headerHeight;
+            }
+            if (launcherHint != null)
+            {
+                launcherHint.gameObject.SetActive(LauncherVisible);
+                Place(launcherHint, gridLeft, screenBottom + 30f, gridRight - gridLeft, 22f);
+                launcherHint.fontSize = 11;
             }
             float gridW = gridRight - gridLeft;
             float gridH = gridTop - gridBottom;

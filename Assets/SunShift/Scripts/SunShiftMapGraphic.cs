@@ -44,7 +44,7 @@ namespace SunShift
         {
             mesh.Clear();
             var rect = rectTransform.rect;
-            Quad(mesh, rect, new Color32(250, 249, 243, 255));
+            Quad(mesh, rect, new Color32(243, 228, 199, 255));
             var center = (playerPosition + targetPosition) * .5f;
             float scale = rect.width / Mathf.Max(1, ViewWidth);
             foreach (var bounds in blocks)
@@ -52,33 +52,33 @@ namespace SunShift
                 var pos = Project(bounds.center, center, scale);
                 Quad(mesh, new Rect(pos.x - bounds.size.x * scale * .5f,
                     pos.y - bounds.size.z * scale * .5f, bounds.size.x * scale,
-                    bounds.size.z * scale), new Color32(221, 233, 221, 255));
+                    bounds.size.z * scale), new Color32(220, 226, 195, 255));
             }
             foreach (var bounds in buildings)
             {
                 var pos = Project(bounds.center, center, scale);
                 Quad(mesh, new Rect(pos.x - bounds.size.x * scale * .5f,
                     pos.y - bounds.size.z * scale * .5f, bounds.size.x * scale,
-                    bounds.size.z * scale), new Color32(206, 218, 216, 255));
+                    bounds.size.z * scale), new Color32(185, 190, 158, 255));
             }
             Vector2 player = Project(playerPosition, center, scale);
             if (hasTarget)
             {
                 Vector2 target = Project(targetPosition, center, scale);
                 for (int i = 0; i < 24; i++)
-                    Disc(mesh, Vector2.Lerp(player, target, i / 24f), 1.5f, new Color32(73, 126, 229, 255));
+                    Disc(mesh, Vector2.Lerp(player, target, i / 24f), 1.5f, new Color32(164, 103, 54, 255));
                 Disc(mesh, target, 9, Color.white);
-                Disc(mesh, target, 6, new Color32(245, 151, 36, 255));
+                Disc(mesh, target, 6, new Color32(248, 191, 76, 255));
             }
-            Disc(mesh, player, 11, new Color32(196, 218, 255, 255));
-            Disc(mesh, player, 6, new Color32(45, 111, 235, 255));
+            Disc(mesh, player, 11, new Color32(255, 246, 227, 255));
+            Disc(mesh, player, 6, new Color32(109, 121, 81, 255));
             float angle = heading * Mathf.Deg2Rad;
             Vector2 forward = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
             Vector2 side = new Vector2(forward.y, -forward.x);
             int index = mesh.currentVertCount;
-            mesh.AddVert(player + forward * 17, new Color32(45, 111, 235, 255), Vector2.zero);
-            mesh.AddVert(player + forward * 8 + side * 5, new Color32(45, 111, 235, 255), Vector2.zero);
-            mesh.AddVert(player + forward * 8 - side * 5, new Color32(45, 111, 235, 255), Vector2.zero);
+            mesh.AddVert(player + forward * 17, new Color32(109, 121, 81, 255), Vector2.zero);
+            mesh.AddVert(player + forward * 8 + side * 5, new Color32(109, 121, 81, 255), Vector2.zero);
+            mesh.AddVert(player + forward * 8 - side * 5, new Color32(109, 121, 81, 255), Vector2.zero);
             mesh.AddTriangle(index, index + 1, index + 2);
         }
 

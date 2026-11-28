@@ -174,7 +174,9 @@ namespace SunShift
         public bool HasSolidObstacle(Vector3 bodyCenter,float radius)
             => Physics.CheckSphere(bodyCenter,radius,shadowMask,QueryTriggerInteraction.Ignore);
         public bool HasSightObstacle(Vector3 start,Vector3 end)
-            => Physics.Linecast(start,end,shadowMask,QueryTriggerInteraction.Ignore);
+            => HasSightObstacle(start,end,out _);
+        public bool HasSightObstacle(Vector3 start,Vector3 end,out RaycastHit hit)
+            => Physics.Linecast(start,end,out hit,shadowMask,QueryTriggerInteraction.Ignore);
         public bool PointInShadow(Vector3 p) => TryGround(p,out var hit) && IsInSunShadow(hit.point);
         public bool IsSupported(Vector3 p)
         {

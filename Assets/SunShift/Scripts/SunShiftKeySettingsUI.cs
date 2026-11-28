@@ -23,8 +23,8 @@ namespace SunShift
         bool capturePad;
         int captureFrame;
         bool navigationBeforeCapture;
-        static readonly Color Background = new Color32(24, 33, 49, 255);
-        static readonly Color Surface = new Color32(40, 53, 74, 255);
+        static readonly Color Background = new Color32(255, 246, 227, 255);
+        static readonly Color Surface = new Color32(243, 228, 199, 255);
 
         public static void Open(Action onClose)
         {
@@ -193,13 +193,22 @@ namespace SunShift
             return rect;
         }
 
-        static void Image(RectTransform rect, Color color) { rect.gameObject.AddComponent<Image>().color = color; }
+        static void Image(RectTransform rect, Color color)
+        {
+            var image = rect.gameObject.AddComponent<Image>(); image.color = color;
+            if (rect.name == "Overlay") return;
+            var phone = FindObjectOfType<SunShiftPhoneUI>();
+            var menu = FindObjectOfType<SunShiftMainMenu>();
+            image.sprite = phone != null && phone.screen != null ? phone.screen.sprite : menu != null ? menu.roundedSprite : null;
+            image.type = UnityEngine.UI.Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = rect.name == "Key Settings Panel" ? 1 : 4;
+        }
 
         Text Label(Transform parent, string text, float x, float y, float w, float h, int size)
         {
             var label = Rect(parent, text, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
             label.font = font;
-            label.text = text; label.fontSize = size; label.color = Color.white;
+            label.text = text; label.fontSize = size; label.color = new Color32(73, 51, 40, 255);
             label.alignment = TextAlignmentOptions.Left; label.raycastTarget = false;
             return label;
         }
@@ -210,6 +219,11 @@ namespace SunShift
             Image(rect, Surface);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = rect.GetComponent<Image>();
+            var colors = button.colors;
+            colors.selectedColor = new Color(1, .83f, .45f);
+            colors.highlightedColor = new Color(1, .92f, .72f);
+            colors.pressedColor = new Color(.88f, .72f, .43f);
+            button.colors = colors;
             button.onClick.AddListener(() => clicked());
             Label(rect, text, 12, 0, w - 24, h, 18).alignment = TextAlignmentOptions.Center;
             return button;

@@ -83,10 +83,15 @@ namespace SunShift
         float waitUntil, nextPath, reactionUntil;
         bool ready;
         bool waitingToReturn;
+        Vector3 returnGoal;
+        bool returnGoalReady, returningToRoute;
+        NavMeshPath returnPath;
         float patrolAcceleration;
         Vector3 previousPosition;
         void OnEnable()
         {
+            // NavMeshPath is not retained across a runtime script reload.
+            if(returnPath==null) returnPath=new NavMeshPath();
             Active.Add(this);
             animationPreviousPosition=transform.position;
             if(animator==null) animator=GetComponentInChildren<Animator>();
@@ -104,7 +109,7 @@ namespace SunShift
             if(NavMesh.SamplePosition(origin,out var hit,2,NavMesh.AllAreas)) agent.Warp(hit.position);
             ready=agent.isOnNavMesh;
             if(!ready) { Debug.LogWarning("Pedestrian is outside the baked navigation surface: "+name,this); return; }
-            state=Behaviour.Return; waypointIndex=NearestWaypoint();
+            BeginReturn();
         }
         public Vector3 Waypoint(int index) => RouteOrigin+RouteRotation*patrolPoints[index];
         public int NearestWaypoint()
@@ -162,6 +167,7 @@ namespace SunShift
         {
             waitingToReturn=false;
             target=null; state=Behaviour.Return; curveActive=false; waypointIndex=NearestWaypoint(); nextPath=0; waitUntil=0;
+            returnGoalReady=false; returningToRoute=false; CurveBlocked=false;
             if(agent!=null) { agent.speed=Mathf.Max(0f,walkSpeed); agent.acceleration=patrolAcceleration; }
             if(visual!=null) visual.localPosition=visualHome;
             if(ready && agent.isOnNavMesh) agent.ResetPath();
@@ -295,23 +301,19 @@ namespace SunShift
         }
         void Patrol()
         {
-            if(patrolPoints==null || patrolPoints.Length==0)
-            {
-                if(state==Behaviour.Return && Vector3.ProjectOnPlane(origin-transform.position,Vector3.up).magnitude>.06f)
-                    MoveTo(origin,walkSpeed,.025f);
-                else { agent.ResetPath(); agent.isStopped=true; state=Behaviour.Idle; }
-                return;
-            }
-            waypointIndex=Mathf.Clamp(waypointIndex,0,patrolPoints.Length-1);
             if(state==Behaviour.Return)
             {
-                Vector3 goal=Waypoint(waypointIndex);
-                if(Vector3.ProjectOnPlane(goal-transform.position,Vector3.up).magnitude>.06f)
-                {MoveTo(goal,walkSpeed,.025f);return;}
+                if(!ReturnToRoute()) return;
                 agent.ResetPath();agent.isStopped=true;
                 state=Behaviour.Idle;curveActive=false;waitUntil=Time.time+waypointWait;
             }
-            if(Time.time<waitUntil || patrolPoints.Length<2 || walkSpeed<=0f)
+            if(patrolPoints==null || patrolPoints.Length==0)
+            {
+                agent.ResetPath(); agent.isStopped=true; state=Behaviour.Idle;
+                return;
+            }
+            waypointIndex=Mathf.Clamp(waypointIndex,0,patrolPoints.Length-1);
+            if(!returningToRoute || Time.time<waitUntil || patrolPoints.Length<2 || walkSpeed<=0f)
             {
                 state=Behaviour.Idle;
                 return;
@@ -335,6 +337,49 @@ namespace SunShift
                 curveDistance=next;remaining-=step;CurveBlocked=false;
                 if(curveDistance>=CurveLength-.0001f) {curveActive=false;state=Behaviour.Idle;waitUntil=Time.time+waypointWait;break;}
             }
+        }
+        bool ReturnToRoute()
+        {
+            float tolerance=Mathf.Max(.05f,arrivalDistance);
+            if(!returnGoalReady)
+            {
+                if(Time.time<nextPath) return false;
+                nextPath=Time.time+Mathf.Max(.1f,repathInterval);
+                int nearest=-1;
+                float best=float.PositiveInfinity;
+                // A nearby authored point may be inside a building or on another NavMesh island.
+                for(int i=0;i<(patrolPoints?.Length??0);i++)
+                {
+                    float distance=(Waypoint(i)-transform.position).sqrMagnitude;
+                    if(distance>=best || !TryReturnPath(Waypoint(i),tolerance)) continue;
+                    best=distance;nearest=i;
+                }
+                returningToRoute=nearest>=0;
+                if(returningToRoute) waypointIndex=nearest;
+                // With no reachable route, return home and remain idle instead of targeting an invalid point forever.
+                if(!TryReturnPath(returningToRoute?Waypoint(waypointIndex):origin,tolerance)) return false;
+                returnGoal=returnPath.corners.Length>0?returnPath.corners[returnPath.corners.Length-1]:transform.position;
+                agent.updateRotation=false;agent.autoBraking=true;
+                agent.speed=Mathf.Max(0f,walkSpeed);agent.stoppingDistance=tolerance*.5f;
+                agent.isStopped=false;
+                returnGoalReady=agent.SetPath(returnPath);
+                if(!returnGoalReady) return false;
+            }
+            if(agent.pathPending) return false;
+            float gap=Vector3.ProjectOnPlane(returnGoal-transform.position,Vector3.up).magnitude;
+            if(gap<=tolerance && (!agent.hasPath ||
+               (agent.pathStatus==NavMeshPathStatus.PathComplete && agent.remainingDistance<=tolerance))) return true;
+            if(!agent.hasPath || agent.pathStatus!=NavMeshPathStatus.PathComplete)
+            {
+                agent.ResetPath();returnGoalReady=false;
+            }
+            return false;
+        }
+        bool TryReturnPath(Vector3 goal,float tolerance)
+        {
+            if(!NavMesh.SamplePosition(goal,out var hit,2f,agent.areaMask) ||
+               Vector3.ProjectOnPlane(hit.position-goal,Vector3.up).magnitude>tolerance) return false;
+            return agent.CalculatePath(hit.position,returnPath) && returnPath.status==NavMeshPathStatus.PathComplete;
         }
         void MoveTo(Vector3 goal,float speed,float stop)
         {

@@ -99,9 +99,10 @@ namespace SunShift
                     Dot(mesh, 36, 27); Dot(mesh, 46, 27);
                     break;
                 case SunShiftPhoneApp.Browser:
-                    Circle(mesh, 32, 32, 21);
-                    Path(mesh, (23, 22), (28, 36), (42, 42), (37, 28), (23, 22));
-                    Path(mesh, (28, 36), (37, 28));
+                    Path(mesh, (10, 16), (24, 22), (40, 16), (54, 22), (54, 49), (40, 43),
+                        (24, 49), (10, 43), (10, 16));
+                    Path(mesh, (24, 22), (24, 49));
+                    Path(mesh, (40, 16), (40, 43));
                     break;
                 case SunShiftPhoneApp.Camera:
                     Path(mesh, (11, 17), (53, 17), (53, 44), (44, 44),
