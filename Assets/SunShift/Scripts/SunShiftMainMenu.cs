@@ -14,6 +14,8 @@ namespace SunShift
         public Button settingsButton;
         public Button quitButton;
         public TMP_Text status;
+        public Sprite roundedSprite;
+        [InspectorName("海报上的开始菜单")] public GameObject menuLayout;
         [Header("圆形转场")]
         [Min(.05f), Tooltip("圆形收缩到全黑的时间（秒）。")] public float closeDuration = .65f;
         [Min(.05f), Tooltip("进入游戏后，圆形向外展开的时间（秒）。")] public float openDuration = .8f;
@@ -41,7 +43,7 @@ namespace SunShift
 
         public void StartGame()
         {
-            if (loading) return;
+            if (loading || SunShiftQuitDialog.IsOpen) return;
             if (string.IsNullOrEmpty(gameplayScene) || !Application.CanStreamedLevelBeLoaded(gameplayScene))
             {
                 status.text = "游戏场景未加入构建列表";
@@ -61,7 +63,7 @@ namespace SunShift
 
         public void OpenSettings()
         {
-            if (loading) return;
+            if (loading || SunShiftQuitDialog.IsOpen) return;
             SunShiftKeySettingsUI.Open(SelectStart);
         }
 
@@ -76,7 +78,20 @@ namespace SunShift
 
         public void QuitGame()
         {
-            if (loading) return;
+            if (loading || SunShiftQuitDialog.IsOpen) return;
+            SunShiftQuitDialog.Open(ConfirmQuit, RestoreMenu);
+            if (menuLayout != null) menuLayout.SetActive(false);
+        }
+
+        void RestoreMenu()
+        {
+            if (menuLayout != null) menuLayout.SetActive(true);
+            SelectStart();
+        }
+
+        void ConfirmQuit()
+        {
+            RestoreMenu();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else

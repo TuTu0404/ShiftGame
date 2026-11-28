@@ -62,6 +62,13 @@ namespace SunShift
         bool chatListVisible;
         bool shadowLessonReceived;
         bool shadowLessonUnread;
+        const string EndingMessage = "还不赖。如今穿行外环，对你来说已像呼吸一样自然。是时候进入核心区了。通行文书我已经备好——带上你应有的觉悟，来见识真正的考验。";
+        bool endingReceived;
+        bool endingAccepted;
+        bool endingShown;
+        RectTransform demoPopup;
+        float demoPreviousTimeScale;
+        bool demoPreviousCapture;
         [SerializeField, Min(.01f), Tooltip("绿信收到的消息逐字显示时，每个字的间隔（秒）。")]
         private float chatCharacterInterval = .045f;
         bool bossUnread = true;
@@ -100,7 +107,7 @@ namespace SunShift
         [Header("配送任务")]
         [InspectorName("玩家（留空自动寻找）"), Tooltip("判断玩家是否到达任务点。留空时使用 SunShiftPrototype 的 Actor。")]
         public Transform deliveryPlayer;
-        [InspectorName("订单列表"), Tooltip("按列表顺序派单，最后一单完成后循环回第一单。")]
+        [InspectorName("订单列表"), Tooltip("按列表顺序派单，全部完成后结束试玩任务。")]
         public DeliveryTask[] deliveryTasks = new DeliveryTask[0];
         [InspectorName("无 Box 时的到达距离（米）"), Min(.1f), Tooltip("任务点没有 BoxCollider 时才使用。任务点有 BoxCollider 时，以玩家进入 Box 为准。")]
         public float interactionDistance = 3f;
@@ -132,6 +139,7 @@ namespace SunShift
             public bool introductionCompleted;
             public bool shadowLessonReceived, shadowLessonReplied, shadowLessonUnread;
             public int[] conversationOrder;
+            public bool endingReceived, endingAccepted, endingUnread;
         }
 
         string SaveKey => "SunShift.Checkpoint." + gameObject.scene.path;
@@ -160,7 +168,9 @@ namespace SunShift
                 shadowLessonReceived = shadowLessonReceived,
                 shadowLessonReplied = replies[ShadowLessonContact] >= 0,
                 shadowLessonUnread = shadowLessonUnread,
-                conversationOrder = conversationOrder.ToArray()
+                conversationOrder = conversationOrder.ToArray(),
+                endingReceived = endingReceived, endingAccepted = endingAccepted,
+                endingUnread = endingReceived && bossUnread
             };
         }
 
@@ -233,6 +243,7 @@ namespace SunShift
                 }
             }
             foreach (var sewer in sewers) sewer.ResetAfterCheckpoint();
+            StopAllCoroutines();
             game.ResetAfterCheckpoint();
             Balance = data.balance;
             DeliveryEarnings = data.earnings;
@@ -248,6 +259,7 @@ namespace SunShift
                 deliveryTasks[data.taskIndex].saveId == data.taskId)
                 found = data.taskIndex;
             taskIndex = found >= 0 ? found : 0;
+            if (AllDeliveriesCompleted) taskIndex = deliveryTasks.Length;
             deliveryStage = found >= 0 ? data.stage : 0;
             if (ActiveDelivery == null || ActiveDelivery.pickup == null || ActiveDelivery.destination == null)
                 deliveryStage = 0;
@@ -284,12 +296,23 @@ namespace SunShift
                 conversationOrder.Insert(0, ShadowLessonContact);
             }
             bossUnread = !data.introductionCompleted;
-            pendingIntroNotice = !data.introductionCompleted;
+            endingReceived = AllDeliveriesCompleted && data.endingReceived;
+            endingAccepted = endingReceived && data.endingAccepted;
+            endingShown = endingAccepted;
+            if (endingReceived)
+            {
+                bossUnread = data.endingUnread;
+                replies[0] = 0;
+                firstMessageShown[0] = followUpShown[0] = true;
+            }
+            pendingIntroNotice = !data.introductionCompleted && !AllDeliveriesCompleted;
+            if (AllDeliveriesCompleted) SetOrderBadge(false);
             pendingOrderNotice = data.introductionCompleted && HasAvailableOrder;
             enlargePhoneAt = float.PositiveInfinity;
             orderNoticeNotBefore = 0f;
             showOrderOverChat = false;
             if (savedSewer != null) savedSewer.RestoreInside();
+            if (AllDeliveriesCompleted && !endingReceived) ReceiveEndingMessage();
             return true;
         }
 
@@ -618,6 +641,7 @@ namespace SunShift
 
         void Update()
         {
+            if (demoPopup != null) return;
             if (SunShiftSceneTransition.IsRunning) return;
             if (SunShiftPauseMenu.IsPaused || (SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Escape))) return;
             if (SunShiftCaughtUI.IsCaught) return;
@@ -646,6 +670,8 @@ namespace SunShift
 
 
         bool WaitingForMapUnlock => CompletedOrders >= 1 && !mapUnlocked;
+        bool AllDeliveriesCompleted => deliveryTasks != null && deliveryTasks.Length > 0 &&
+                                       CompletedOrders >= deliveryTasks.Length;
         bool HasAvailableOrder => deliveryStage == 0 && !WaitingForMapUnlock && ActiveDelivery != null &&
             ActiveDelivery.pickup != null && ActiveDelivery.destination != null;
 
@@ -662,8 +688,8 @@ namespace SunShift
             }
             if (orderBadge != null) orderBadge.gameObject.SetActive(visible);
         }
-        DeliveryTask ActiveDelivery => deliveryTasks != null && deliveryTasks.Length > 0
-            ? deliveryTasks[taskIndex % deliveryTasks.Length] : null;
+        DeliveryTask ActiveDelivery => !AllDeliveriesCompleted && deliveryTasks != null &&
+            taskIndex >= 0 && taskIndex < deliveryTasks.Length ? deliveryTasks[taskIndex] : null;
 
         public void ShowNotification(string message) => ShowAppNotification(message, SunShiftPhoneApp.Food);
 
@@ -774,6 +800,11 @@ namespace SunShift
         {
             BeginPage("配送任务");
             RefreshFoodHomeBadge();
+            if (AllDeliveriesCompleted)
+            {
+                Label("暂无任务", Inset, 180, ContentWidth, 100, 22, Ink, TextAnchor.MiddleCenter);
+                return;
+            }
             if (deliveryStage == 0 && WaitingForMapUnlock)
             {
                 Label("暂无订单", Inset, 180, ContentWidth, 100, 22, Ink, TextAnchor.MiddleCenter);
@@ -867,9 +898,10 @@ namespace SunShift
                 DeliveryEarnings += received;
                 if (CompletedOrders < int.MaxValue) CompletedOrders++;
                 deliveryStage = 0;
-                taskIndex = (taskIndex + 1) % deliveryTasks.Length;
+                taskIndex++;
                 PaymentReceived?.Invoke(received);
                 ShowPaymentNotification(received);
+                if (AllDeliveriesCompleted) ReceiveEndingMessage();
             }
             UpdateDeliveryMarkers();
             pendingOrderNotice = replies[0] >= 0 && HasAvailableOrder;
@@ -932,6 +964,7 @@ namespace SunShift
 
         void OnDisable()
         {
+            CloseDemoCompletion();
             StopAllCoroutines();
             foreach (var marker in markerStates)
                 if (marker.Key != null) marker.Key.SetActive(marker.Value);
@@ -962,6 +995,7 @@ namespace SunShift
 
         void LateUpdate()
         {
+            if (demoPopup != null) return;
             if (SunShiftSceneTransition.IsRunning) return;
             if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
             if (SunShiftCaughtUI.IsCaught) return;
@@ -1133,7 +1167,8 @@ namespace SunShift
                 int contact = i;
                 float y = 110 + row * 56;
                 row++;
-                string preview = replies[i] < 0 ? Messages[i] : FollowUps[i];
+                string preview = i == 0 && endingReceived ? EndingMessage
+                    : replies[i] < 0 ? Messages[i] : FollowUps[i];
                 Control("", Inset, y, ContentWidth, 54, () => ShowConversation(contact));
                 Panel(26, y + 8, 38, 38, new Color32((byte)(90 + i * 25), (byte)(145 - i * 15), (byte)(140 + i * 20), 255));
                 Label(Contacts[i].Substring(0, 1), 26, y + 8, 38, 38, 22, Color.white, TextAnchor.MiddleCenter);
@@ -1155,7 +1190,9 @@ namespace SunShift
                 pendingIntroNotice = false;
             }
             BeginPage(Contacts[contact], ShowChatList);
-            var viewport = Rect(page, "Chat Viewport", 8, 98, Width - 16, replies[contact] >= 0 ? 350 : 270);
+            bool awaitingEndingReply = contact == 0 && endingReceived && !endingAccepted;
+            var viewport = Rect(page, "Chat Viewport", 8, 98, Width - 16,
+                replies[contact] >= 0 && !awaitingEndingReply ? 350 : 270);
             AddPanel(viewport, new Color32(237, 237, 237, 255), true, 12);
             viewport.gameObject.AddComponent<RectMask2D>();
             var content = Rect(viewport, "Chat Content", 0, 0, Width - 16, 0);
@@ -1203,8 +1240,114 @@ namespace SunShift
                 }
                 else ShowChatReply(contact);
             }
+            if (contact == 0 && endingReceived)
+            {
+                var ending = ChatBubble(content, EndingMessage, nextY, true, Contacts[0]);
+                nextY += ending.rectTransform.rect.height + 28;
+                if (endingAccepted)
+                {
+                    var response = ChatBubble(content, "[进入核心区]", nextY, false, "");
+                    nextY += response.rectTransform.rect.height + 28;
+                }
+                else if (!endingShown)
+                {
+                    endingShown = true;
+                    RectTransform endingPage = page;
+                    StartCoroutine(RevealChatMessage(ending, () =>
+                    {
+                        if (page == endingPage && page != null) ShowEndingReply();
+                    }));
+                }
+                else ShowEndingReply();
+            }
             content.sizeDelta = new Vector2(Width - 16, nextY);
-            scroll.verticalNormalizedPosition = 1f;
+            scroll.verticalNormalizedPosition = contact == 0 && endingReceived ? 0f : 1f;
+        }
+
+        void ReceiveEndingMessage()
+        {
+            if (endingReceived) return;
+            endingReceived = true;
+            endingAccepted = endingShown = false;
+            bossUnread = true;
+            pendingIntroNotice = pendingOrderNotice = false;
+            replies[0] = 0;
+            firstMessageShown[0] = followUpShown[0] = true;
+            SetOrderBadge(false);
+            ShowAppNotification("林老板发来一条绿信信息", SunShiftPhoneApp.Chat, 0);
+        }
+
+        void ShowEndingReply()
+        {
+            Control("[进入核心区]", Inset, 383, ContentWidth, 57, () =>
+            {
+                if (endingAccepted) return;
+                endingAccepted = true;
+                ShowConversation(0);
+                ShowDemoCompletion();
+            }, true);
+        }
+
+        void ShowDemoCompletion()
+        {
+            if (demoPopup != null) return;
+            demoPreviousTimeScale = Time.timeScale;
+            demoPreviousCapture = SunShiftControls.Capturing;
+            Time.timeScale = 0f;
+            SunShiftControls.Capturing = true;
+            var canvas = phone.GetComponentInParent<Canvas>().rootCanvas;
+            demoPopup = Rect(canvas.transform, "Demo Complete Dialog", 0, 0, 0, 0);
+            demoPopup.anchorMin = Vector2.zero;
+            demoPopup.anchorMax = Vector2.one;
+            demoPopup.pivot = Vector2.one * .5f;
+            demoPopup.offsetMin = demoPopup.offsetMax = Vector2.zero;
+            AddPanel(demoPopup, new Color(0f, 0f, 0f, .65f), true, 0);
+            var card = Rect(demoPopup, "Completion Card", 0, 0, 420, 210);
+            card.anchorMin = card.anchorMax = card.pivot = Vector2.one * .5f;
+            card.anchoredPosition = Vector2.zero;
+            AddPanel(card, Paper, true, 15);
+            var message = Label("感谢游玩，请期待正式版", 24, 35, 372, 80, 24, Ink, TextAnchor.MiddleCenter);
+            message.rectTransform.SetParent(card, false);
+            var buttonRect = Rect(card, "Confirm Completion", 150, 137, 120, 44);
+            var background = AddPanel(buttonRect, Accent, true, 9);
+            var button = buttonRect.gameObject.AddComponent<Button>();
+            button.targetGraphic = background;
+            button.onClick.AddListener(ReturnToMainMenuAfterDemo);
+            var confirm = Label("确定", 0, 0, 120, 44, 18, Color.white, TextAnchor.MiddleCenter);
+            confirm.rectTransform.SetParent(buttonRect, false);
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            if (events != null) events.SetSelectedGameObject(button.gameObject);
+        }
+
+        void ReturnToMainMenuAfterDemo()
+        {
+            if (demoPopup == null || SunShiftSceneTransition.IsRunning) return;
+            float previousTimeScale = Time.timeScale;
+            Time.timeScale = 1f;
+            if (!SunShiftSceneTransition.LoadScene("Assets/SunShift/Scenes/SunShiftMainMenu.unity", .35f, .6f))
+            {
+                Time.timeScale = previousTimeScale;
+                Debug.LogError("无法返回开始界面，请检查 SunShiftMainMenu 是否已加入构建列表。", this);
+                return;
+            }
+
+            CloseDemoCompletion();
+            SunShiftControls.Capturing = false;
+            SunShiftControls.MenuOpen = false;
+            SunShiftControls.PhoneGamepadFocus = false;
+            // The transition owns the clock until the menu finishes loading.
+            Time.timeScale = 0f;
+        }
+
+        void CloseDemoCompletion()
+        {
+            if (demoPopup == null) return;
+            demoPopup.gameObject.SetActive(false);
+            Destroy(demoPopup.gameObject);
+            demoPopup = null;
+            Time.timeScale = demoPreviousTimeScale;
+            SunShiftControls.Capturing = demoPreviousCapture;
+            SunShiftControls.SuppressFrame();
         }
 
         Text ChatBubble(RectTransform content, string message, float y, bool incoming, string sender)
