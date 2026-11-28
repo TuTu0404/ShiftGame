@@ -23,6 +23,13 @@ namespace SunShift
         [Range(0,360)] public float sunAngle=0;
         [Range(10,80)] public float sunElevation=35;
         public float speed=3.4f;
+        [Header("活动范围")]
+        [Tooltip("限制老鼠的活动范围。取景范围约 46x43 米，让边界离模型边缘留出半个取景宽度，镜头就不会拍到没放模型的空地。")]
+        public bool limitPlayArea = true;
+        [Tooltip("活动区域中心（世界坐标 XZ）。Scene 视图里的绿色线框就是它。")]
+        public Vector2 playAreaCenter = new Vector2(-5.75f, 3.75f);
+        [Tooltip("活动区域尺寸（米）：X 向宽、Z 向深。")]
+        public Vector2 playAreaSize = new Vector2(108.5f, 122.5f);
         [Header("翻滚")]
         [Min(.1f)] public float rollDistance = 3f;
         [Min(.05f)] public float rollDuration = .35f;
@@ -105,6 +112,8 @@ namespace SunShift
             if(shadowPipeline!=null)
             {previousPipeline=QualitySettings.renderPipeline;QualitySettings.renderPipeline=shadowPipeline;pipelineOverridden=true;}
             Physics.SyncTransforms();SetSun(sunAngle);RotateSunYaw(0);StartAtAuthoredPosition();
+            if(!InsidePlayArea(playerPosition))
+                Debug.LogWarning("Sun Shift: the player starts outside the play area, so the boundary stays off until it walks back in. Check playAreaCenter/playAreaSize on 00_GAMEPLAY.",this);
 
         }
         // A saved playerPosition is the authored start point. Without this the scene would snap
@@ -156,6 +165,20 @@ namespace SunShift
         {
             return Physics.Raycast(new Vector3(position.x,40,position.z),Vector3.down,out nearest,80,groundMask,QueryTriggerInteraction.Collide);
         }
+        public bool InsidePlayArea(Vector3 position)
+        {
+            if(!limitPlayArea)return true;
+            Vector2 half=playAreaSize*.5f;
+            return Mathf.Abs(position.x-playAreaCenter.x)<=half.x && Mathf.Abs(position.z-playAreaCenter.y)<=half.y;
+        }
+        void OnDrawGizmos()
+        {
+            if(!limitPlayArea)return;
+            Vector3 center=new Vector3(playAreaCenter.x,.05f,playAreaCenter.y);
+            Vector3 size=new Vector3(playAreaSize.x,.1f,playAreaSize.y);
+            Gizmos.color=new Color(.2f,1f,.55f,.12f);Gizmos.DrawCube(center,size);
+            Gizmos.color=new Color(.2f,1f,.55f,.9f);Gizmos.DrawWireCube(center,size);
+        }
         public bool IsInSunShadow(Vector3 groundPoint)
         {
             if(sunlight==null)return false;
@@ -193,6 +216,9 @@ namespace SunShift
         }
         bool TryMove(Vector3 next)
         {
+            // The camera frames about 46x43 m of ground, so the roaming range is what keeps
+            // unmodelled ground out of shot. A rat already outside is never trapped inside.
+            if(limitPlayArea && InsidePlayArea(playerPosition) && !InsidePlayArea(next))return false;
             if(!TryGround(next,out var ground))return false;
             next.y=ground.point.y;
             // Trigger casters shade the rat without blocking its movement.
