@@ -49,6 +49,12 @@ namespace SunShift.Editor
             bool show=EditorGUILayout.Toggle("显示所有巡逻路线",ShowRoutes);
             if(show!=ShowRoutes) { EditorPrefs.SetBool(ShowKey,show); SceneView.RepaintAll(); }
             RatThreatTargetEditor.SightToggle();
+            if(GUILayout.Button("查看该路人与老鼠的视线"))
+            {
+                var rats=Object.FindObjectsOfType<RatThreatTarget>();
+                var rat=System.Array.Find(rats,r=>r.gameObject.scene==person.gameObject.scene);
+                if(rat!=null) RatThreatTargetEditor.Frame(rat,person);
+            }
             EditorGUILayout.HelpBox("巡逻沿贝塞尔曲线匀速移动。选中后拖动圆形路径点或方形控制柄；两个控制柄镜像联动，保持切线平滑。红色路段表示地面或建筑冲突。黄色虚线为追击/返回的 NavMesh 路径。",MessageType.Info);
             if(GUILayout.Button("查看当前巡逻路线")) Frame((PedestrianController)target);
         }

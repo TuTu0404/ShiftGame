@@ -12,9 +12,9 @@ namespace SunShift.Editor
         public static void SightToggle()
         {
             bool old=EditorPrefs.GetBool(SightKey,true);
-            bool show=EditorGUILayout.Toggle("Scene 显示视线检测",old);
+            bool show=EditorGUILayout.Toggle("Scene 显示视线遮挡",old);
             if(show!=old){EditorPrefs.SetBool(SightKey,show);SceneView.RepaintAll();}
-            EditorGUILayout.HelpBox("当前是 360° 距离＋遮挡检测，没有朝向扇形。绿线：可发现；红线＋交点：建筑遮挡；青色虚线：老鼠隐藏；灰色虚线：超出范围或禁用。默认显示范围内路人，选中路人可查看范围外的检测线。",MessageType.Info);
+            EditorGUILayout.HelpBox("绿线表示无遮挡。红线停在第一个遮挡物，虚线延伸到老鼠。文字另列实际索敌状态。选中一个路人，可在圈外检查视线；淡绿地面点表示从该路人看过去无遮挡的采样位置。",MessageType.Info);
         }
         static readonly Color Detection=new Color(1f,.8f,.15f);
         public override void OnInspectorGUI()
@@ -41,7 +41,7 @@ namespace SunShift.Editor
         [DrawGizmo(GizmoType.Selected | GizmoType.NonSelected | GizmoType.InSelectionHierarchy)]
         static void DrawRanges(RatThreatTarget rat,GizmoType type)
         {
-            if(!EditorPrefs.GetBool(ShowKey,true))return;
+            if(!IsSceneCamera() || !EditorPrefs.GetBool(ShowKey,true))return;
             Color old=Handles.color;var depth=Handles.zTest;
             Handles.zTest=CompareFunction.Always;
             Vector3 p=rat.transform.position+Vector3.up*.12f;
@@ -65,52 +65,82 @@ namespace SunShift.Editor
         [DrawGizmo(GizmoType.Selected | GizmoType.NonSelected | GizmoType.InSelectionHierarchy)]
         static void DrawSight(RatThreatTarget rat,GizmoType type)
         {
-            if(!EditorPrefs.GetBool(SightKey,true)) return;
+            if(!IsSceneCamera() || !EditorPrefs.GetBool(SightKey,true)) return;
             Color old=Handles.color;var depth=Handles.zTest;
             Handles.zTest=CompareFunction.Always;
             try
             {
+                var style=new GUIStyle(EditorStyles.boldLabel);
+                var selected = Selection.activeTransform != null
+                    ? Selection.activeTransform.GetComponentInParent<PedestrianController>() : null;
                 foreach(var person in Object.FindObjectsOfType<PedestrianController>())
                 {
-                    bool selected=Selection.Contains(person.gameObject) ||
-                        (Selection.activeTransform!=null && Selection.activeTransform.IsChildOf(person.transform));
+                    if(person.gameObject.scene!=rat.gameObject.scene) continue;
                     float distance=Vector3.Distance(person.transform.position,rat.transform.position);
-                    if(distance>rat.detectionRadius && !selected) continue;
-                    var state=rat.GetVisibility(person.transform.position,rat.detectionRadius,out var hit);
-                    if(!person.isActiveAndEnabled) state=RatThreatTarget.Visibility.Disabled;
+                    if(distance>rat.detectionRadius && person!=selected) continue;
+                    if(person==selected) PedestrianSightSamples.Draw(person,rat);
+                    bool checkSight,blocked;
+                    var state=InspectSight(rat,person,out checkSight,out blocked,out var hit);
                     Vector3 from=RatThreatTarget.SightOrigin(person.transform.position),to=rat.SightTarget;
-                    string text;
-                    switch(state)
-                    {
-                        case RatThreatTarget.Visibility.Visible: Handles.color=Color.green;text=rat.requireLineOfSight?"可发现":"可发现（遮挡检测关闭）";break;
-                        case RatThreatTarget.Visibility.Occluded: Handles.color=new Color(1,.25f,.2f);text="视线被挡 · "+hit.collider.name;break;
-                        case RatThreatTarget.Visibility.Hidden: Handles.color=Color.cyan;text="老鼠隐藏";break;
-                        case RatThreatTarget.Visibility.OutOfRange: Handles.color=Color.gray;text="超出索敌范围";break;
-                        case RatThreatTarget.Visibility.MissingCity: Handles.color=Color.gray;text="未配置城市";break;
-                        default: Handles.color=Color.gray;text="检测已禁用";break;
-                    }
+                    Color color=!checkSight ? Color.gray : blocked ? new Color(1f,.3f,.18f) : new Color(.35f,1f,.55f);
+                    Handles.color=color;
                     Handles.SphereHandleCap(0,from,Quaternion.identity,.14f,EventType.Repaint);
-                    if(state==RatThreatTarget.Visibility.Occluded)
+                    if(blocked)
                     {
                         Handles.DrawAAPolyLine(3,from,hit.point);
-                        Handles.DrawWireDisc(hit.point,hit.normal,.16f);
-                        Handles.DrawLine(hit.point,hit.point+hit.normal*.4f);
+                        Handles.SphereHandleCap(0,hit.point,Quaternion.identity,.24f,EventType.Repaint);
+                        style.normal.textColor=color;
+                        Handles.Label(hit.point+Vector3.up*.22f,"遮挡 · "+hit.collider.name,style);
                         Handles.DrawDottedLine(hit.point,to,5);
                     }
-                    else if(state==RatThreatTarget.Visibility.Visible) Handles.DrawAAPolyLine(3,from,to);
+                    else if(checkSight) Handles.DrawAAPolyLine(3,from,to);
                     else Handles.DrawDottedLine(from,to,5);
-                    var style=new GUIStyle(EditorStyles.boldLabel);style.normal.textColor=Handles.color;
-                    Handles.Label(from+Vector3.up*.7f,text+" · "+distance.ToString("0.0")+"m",style);
+                    string sight=checkSight ? (blocked?"视线被挡":"视线无遮挡")
+                        : rat.requireLineOfSight ? "未检查视线" : "视线检测已关闭";
+                    style.normal.textColor=color;
+                    Handles.Label(from+Vector3.up*.7f,sight+" · "+SightStatus(state,person.Target==rat)
+                        +" · "+distance.ToString("0.0")+" m",style);
                 }
             }
             finally { Handles.color=old;Handles.zTest=depth; }
         }
-        static void Frame(RatThreatTarget rat)
+        // Gameplay skips the ray when already hidden or outside the radius. In
+        // those two cases the Scene view also answers the separate geometry question.
+        internal static RatThreatTarget.Visibility InspectSight(RatThreatTarget rat,PedestrianController person,
+            out bool checkSight,out bool blocked,out RaycastHit hit)
+        {
+            var state=rat.GetVisibility(person.transform.position,rat.detectionRadius,out hit);
+            if(!person.isActiveAndEnabled) state=RatThreatTarget.Visibility.Disabled;
+            checkSight=rat.requireLineOfSight && state!=RatThreatTarget.Visibility.Disabled
+                && state!=RatThreatTarget.Visibility.MissingCity;
+            blocked=state==RatThreatTarget.Visibility.Occluded;
+            if(checkSight && (state==RatThreatTarget.Visibility.Hidden || state==RatThreatTarget.Visibility.OutOfRange))
+                blocked=rat.city.HasSightObstacle(RatThreatTarget.SightOrigin(person.transform.position),rat.SightTarget,out hit);
+            return state;
+        }
+        static string SightStatus(RatThreatTarget.Visibility state,bool chasing)
+        {
+            switch(state)
+            {
+                case RatThreatTarget.Visibility.Visible: return chasing?"追击中":"可索敌";
+                case RatThreatTarget.Visibility.Occluded: return "不可索敌";
+                case RatThreatTarget.Visibility.Hidden: return "已隐藏，不索敌";
+                case RatThreatTarget.Visibility.OutOfRange: return "超出索敌半径";
+                case RatThreatTarget.Visibility.MissingCity: return "未配置城市";
+                default: return "索敌已禁用";
+            }
+        }
+        static bool IsSceneCamera() => Camera.current!=null && Camera.current.cameraType==CameraType.SceneView;
+
+        internal static void Frame(RatThreatTarget rat,PedestrianController person=null)
         {
             EditorPrefs.SetBool(ShowKey,true);
+            EditorPrefs.SetBool(SightKey,true);
             var view=SceneView.lastActiveSceneView ?? EditorWindow.GetWindow<SceneView>();
             view.drawGizmos=true;
-            view.Frame(new Bounds(rat.transform.position,Vector3.one*(Mathf.Max(0,rat.detectionRadius)*2+3)),false);
+            var bounds=new Bounds(rat.transform.position,Vector3.one*(Mathf.Max(0,rat.detectionRadius)*2+3));
+            if(person!=null)bounds.Encapsulate(new Bounds(person.transform.position,bounds.size));
+            view.Frame(bounds,false);
             view.Focus();view.Repaint();
         }
         [MenuItem("Sun Shift/Pedestrians/Show Rat Threat Ranges")]
