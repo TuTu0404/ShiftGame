@@ -241,6 +241,12 @@ namespace SunShift
             mapUnlocked = data.map;
             int found = deliveryTasks == null ? -1 : Array.FindIndex(deliveryTasks,
                 t => t != null && !string.IsNullOrEmpty(data.taskId) && t.saveId == data.taskId);
+            // Older scenes reused task IDs. Keep the saved slot when it identifies the same task.
+            if (deliveryTasks != null && !string.IsNullOrEmpty(data.taskId) &&
+                data.taskIndex >= 0 && data.taskIndex < deliveryTasks.Length &&
+                deliveryTasks[data.taskIndex] != null &&
+                deliveryTasks[data.taskIndex].saveId == data.taskId)
+                found = data.taskIndex;
             taskIndex = found >= 0 ? found : 0;
             deliveryStage = found >= 0 ? data.stage : 0;
             if (ActiveDelivery == null || ActiveDelivery.pickup == null || ActiveDelivery.destination == null)
@@ -303,8 +309,7 @@ namespace SunShift
             SunShiftControls.PhoneGamepadFocus = false;
             SunShiftControls.MenuOpen = false;
             SunShiftControls.SuppressFrame();
-            if (notification != null) notification.transform.parent.gameObject.SetActive(false);
-            notificationUntil = 0;
+            ClearNotifications();
             return true;
         }
 
@@ -343,15 +348,21 @@ namespace SunShift
         }
         Text mapInfo;
         SunShiftMapGraphic cityMap;
-        Image notificationIconBackground;
-        SunShiftPhoneIcon notificationIcon;
         readonly Dictionary<GameObject, bool> markerStates = new Dictionary<GameObject, bool>();
-        Text notification;
-        float notificationUntil;
-        float notificationStarted;
-        CanvasGroup notificationGroup;
-        Button notificationButton;
-        SunShiftPhoneApp notificationSource;
+        sealed class PhoneNotification
+        {
+            public string message;
+            public SunShiftPhoneApp source;
+            public int chatContact;
+            public RectTransform root;
+            public CanvasGroup group;
+            public Button button;
+            public float startedAt;
+            public float until;
+        }
+        readonly Queue<PhoneNotification> queuedNotifications = new Queue<PhoneNotification>();
+        readonly List<PhoneNotification> visibleNotifications = new List<PhoneNotification>();
+        float nextNotificationAt;
         Image orderBadge;
         Image storeBadge;
         Image chatBadge;
@@ -359,7 +370,6 @@ namespace SunShift
         Image foodHomeBadge;
         bool foodHomeUnread;
         bool chatHomeUnread;
-        int notificationChatContact = -1;
         int affordableApps;
         bool pendingStoreNotice;
         bool pendingOrderNotice;
@@ -422,18 +432,18 @@ namespace SunShift
             if (storeBadge != null) storeBadge.gameObject.SetActive(mask != 0);
         }
 
-        void OpenNotification()
+        void OpenNotification(PhoneNotification notification)
         {
-            if (Time.unscaledTime >= notificationUntil || SunShiftCaughtUI.IsCaught ||
-                SunShiftKeySettingsUI.IsOpen || !IsAppUnlocked(notificationSource)) return;
-            int index = (int)notificationSource;
+            if (!visibleNotifications.Contains(notification) || Time.unscaledTime >= notification.until ||
+                SunShiftCaughtUI.IsCaught || SunShiftKeySettingsUI.IsOpen || !IsAppUnlocked(notification.source)) return;
+            int index = (int)notification.source;
             if (index < 0 || index >= AppNames.Length) return;
-            notificationUntil = 0;
-            notificationGroup.blocksRaycasts = false;
-            notification.transform.parent.gameObject.SetActive(false);
+            visibleNotifications.Remove(notification);
+            notification.root.gameObject.SetActive(false);
+            Destroy(notification.root.gameObject);
             OpenApp(index);
-            if (notificationSource == SunShiftPhoneApp.Chat && notificationChatContact >= 0)
-                ShowConversation(notificationChatContact);
+            if (notification.source == SunShiftPhoneApp.Chat && notification.chatContact >= 0)
+                ShowConversation(notification.chatContact);
         }
         [Header("应用解锁")]
         [InspectorName("企鹅地图已解锁"), Tooltip("在应用商城支付 50 元解锁，解锁后可从企鹅外卖查看地图。")] public bool mapUnlocked;
@@ -469,7 +479,11 @@ namespace SunShift
                     {
                         foodHomeUnread = false;
                         if (wasLocked && CompletedOrders >= 1)
+                        {
                             pendingOrderNotice = replies[0] >= 0 && HasAvailableOrder;
+                            showOrderOverChat = pendingOrderNotice;
+                            orderNoticeNotBefore = Time.unscaledTime;
+                        }
                     }
                     break;
                 default: return;
@@ -540,6 +554,20 @@ namespace SunShift
             for (int i = 0; i < Mathf.Min(phone.tiles.Length, AppNames.Length); i++)
             {
                 bool unlocked = IsAppUnlocked((SunShiftPhoneApp)i);
+                if (!phone.useScriptLayout)
+                {
+                    if (authoredLockStates.TryGetValue(i, out bool previous) && previous == unlocked) continue;
+                    if (phone.tiles[i] != null)
+                    {
+                        var glyph = phone.tiles[i].GetComponentInChildren<SunShiftPhoneIcon>(true);
+                        if (glyph != null) glyph.SetLocked(!unlocked);
+                        ApplyAuthoredLockColor(phone.tiles[i], unlocked);
+                        ApplyAuthoredLockColor(glyph, unlocked);
+                    }
+                    if (i < phone.labels.Length) ApplyAuthoredLockColor(phone.labels[i], unlocked);
+                    authoredLockStates[i] = unlocked;
+                    continue;
+                }
                 if (phone.tiles[i] != null)
                 {
                     phone.tiles[i].color = unlocked ? LauncherColor(i) : new Color32(77, 81, 91, 255);
@@ -557,6 +585,20 @@ namespace SunShift
                     phone.labels[i].color = unlocked ? Color.white : new Color32(150, 154, 163, 255);
                 }
             }
+        }
+
+        readonly Dictionary<Graphic, Color> authoredColors = new Dictionary<Graphic, Color>();
+        readonly Dictionary<int, bool> authoredLockStates = new Dictionary<int, bool>();
+
+        void ApplyAuthoredLockColor(Graphic graphic, bool unlocked)
+        {
+            if (graphic == null) return;
+            if (!authoredColors.TryGetValue(graphic, out Color original))
+            {
+                original = graphic.color;
+                authoredColors.Add(graphic, original);
+            }
+            graphic.color = unlocked ? original : Color.Lerp(original, new Color(.3f, .32f, .36f, original.a), .65f);
         }
 
         public bool UseSatellite()
@@ -629,47 +671,94 @@ namespace SunShift
         {
             if (source == SunShiftPhoneApp.Chat && chatContact >= 0 && chatContact < Contacts.Length)
                 PromoteConversation(chatContact);
-            notificationChatContact = chatContact;
             if (source == SunShiftPhoneApp.Store && WaitingForMapUnlock)
             {
                 foodHomeUnread = true;
                 RefreshFoodHomeBadge();
             }
             if (phone == null) phone = GetComponent<SunShiftPhoneUI>();
-            if (notification == null)
+            queuedNotifications.Enqueue(new PhoneNotification
             {
-                var rect = Rect(phone.device, "Notification", 20, 45, 280, 65);
-                notificationGroup = rect.gameObject.AddComponent<CanvasGroup>();
-                notificationGroup.blocksRaycasts = false;
-                var background = AddPanel(rect, new Color32(35, 49, 70, 255), true, 12);
-                notificationButton = rect.gameObject.AddComponent<Button>();
-                notificationButton.targetGraphic = background;
-                notificationButton.onClick.AddListener(OpenNotification);
-                notificationButton.navigation = new Navigation { mode = Navigation.Mode.None };
-                var iconRect = Rect(rect, "App Icon", 12, 15, 35, 35);
-                notificationIconBackground = AddPanel(iconRect, Color.white, false, 9);
-                var glyph = Rect(iconRect, "Glyph", 4, 4, 27, 27);
-                notificationIcon = glyph.gameObject.AddComponent<SunShiftPhoneIcon>();
-                notificationIcon.raycastTarget = false;
-                notification = Rect(rect, "Message", 58, 5, 210, 55).gameObject.AddComponent<TextMeshProUGUI>();
-                notification.font = font;
-                notification.fontSize = 17;
-                notification.color = Color.white;
-                notification.alignment = TextAlignmentOptions.Center;
-                notification.raycastTarget = false;
+                message = message, source = source, chatContact = chatContact
+            });
+            UpdateNotifications();
+        }
+
+        void UpdateNotifications()
+        {
+            float now = Time.unscaledTime;
+            for (int i = visibleNotifications.Count - 1; i >= 0; i--)
+            {
+                var item = visibleNotifications[i];
+                if (now < item.until) continue;
+                item.root.gameObject.SetActive(false);
+                Destroy(item.root.gameObject);
+                visibleNotifications.RemoveAt(i);
             }
-            notificationIcon.SetApp(source);
-            notificationSource = source;
-            notificationButton.interactable = (int)source >= 0 && (int)source < AppNames.Length && IsAppUnlocked(source);
-            notificationIcon.color = source == SunShiftPhoneApp.Food ? new Color32(45, 36, 23, 255) : Color.white;
-            notificationIconBackground.color = LauncherColor((int)source);
-            notification.text = message;
-            notification.transform.parent.gameObject.SetActive(true);
-            notification.transform.parent.SetAsLastSibling();
-            notificationUntil = Time.unscaledTime + 4;
-            notificationStarted = Time.unscaledTime;
-            notificationGroup.alpha = 0;
-            ((RectTransform)notification.transform.parent).anchoredPosition = new Vector2(20, 70);
+
+            if (queuedNotifications.Count > 0 && now >= nextNotificationAt)
+            {
+                if (visibleNotifications.Count == 2)
+                {
+                    var oldest = visibleNotifications[0];
+                    oldest.root.gameObject.SetActive(false);
+                    Destroy(oldest.root.gameObject);
+                    visibleNotifications.RemoveAt(0);
+                }
+                var item = queuedNotifications.Dequeue();
+                item.startedAt = now;
+                item.until = now + 4f;
+                item.root = Rect(phone.device, "Notification", 20, 45, 280, 65);
+                item.group = item.root.gameObject.AddComponent<CanvasGroup>();
+                item.group.blocksRaycasts = false;
+                var background = AddPanel(item.root, new Color32(35, 49, 70, 255), true, 12);
+                item.button = item.root.gameObject.AddComponent<Button>();
+                item.button.targetGraphic = background;
+                item.button.onClick.AddListener(() => OpenNotification(item));
+                item.button.navigation = new Navigation { mode = Navigation.Mode.None };
+                var iconRect = Rect(item.root, "App Icon", 12, 15, 35, 35);
+                AddPanel(iconRect, LauncherColor((int)item.source), false, 9);
+                var glyph = Rect(iconRect, "Glyph", 4, 4, 27, 27);
+                var icon = glyph.gameObject.AddComponent<SunShiftPhoneIcon>();
+                icon.SetApp(item.source);
+                icon.raycastTarget = false;
+                icon.color = item.source == SunShiftPhoneApp.Food ? new Color32(45, 36, 23, 255) : Color.white;
+                var text = Rect(item.root, "Message", 58, 5, 210, 55).gameObject.AddComponent<TextMeshProUGUI>();
+                text.font = font;
+                text.fontSize = 17;
+                text.color = Color.white;
+                text.alignment = TextAlignmentOptions.Center;
+                text.raycastTarget = false;
+                text.text = item.message;
+                visibleNotifications.Add(item);
+                nextNotificationAt = now + .5f;
+            }
+
+            for (int i = 0; i < visibleNotifications.Count; i++)
+            {
+                var item = visibleNotifications[i];
+                item.root.SetAsLastSibling();
+                float enter = Mathf.Clamp01((now - item.startedAt) / .32f);
+                float ease = 1f - Mathf.Pow(1f - enter, 3);
+                float exit = Mathf.Clamp01((item.until - now) / .22f);
+                item.group.alpha = ease * exit;
+                item.button.interactable = IsAppUnlocked(item.source);
+                item.group.blocksRaycasts = item.button.interactable && ease > .9f && exit > .5f;
+                item.root.anchoredPosition = new Vector2(20, Mathf.Lerp(70, -45 - i * 40, ease) + (1f - exit) * 25);
+            }
+        }
+
+        void ClearNotifications()
+        {
+            queuedNotifications.Clear();
+            foreach (var item in visibleNotifications)
+            {
+                if (item.root == null) continue;
+                item.root.gameObject.SetActive(false);
+                Destroy(item.root.gameObject);
+            }
+            visibleNotifications.Clear();
+            nextNotificationAt = 0f;
         }
 
         public void ShowNewOrderNotification()
@@ -834,13 +923,6 @@ namespace SunShift
             launcherColor = phone.screen != null ? phone.screen.color : Color.clear;
             lightMode = PlayerPrefs.GetInt(Preferences + "Light", 0) != 0;
             font = SunShiftPhoneTypography.Font;
-            for (int i = 0; i < Mathf.Min(phone.labels.Length, AppNames.Length); i++)
-            {
-                var label = phone.labels[i];
-                if (label == null) continue;
-                label.font = font;
-            }
-            ApplyPreferences();
             RefreshLocks();
             phone.AppTapped += OpenApp;
             UpdateDeliveryMarkers();
@@ -854,7 +936,7 @@ namespace SunShift
             foreach (var marker in markerStates)
                 if (marker.Key != null) marker.Key.SetActive(marker.Value);
             markerStates.Clear();
-            if (notification != null) Destroy(notification.transform.parent.gameObject);
+            ClearNotifications();
             if (orderBadge != null) Destroy(orderBadge.gameObject);
             if (storeBadge != null) Destroy(storeBadge.gameObject);
             if (chatBadge != null) Destroy(chatBadge.gameObject);
@@ -864,6 +946,10 @@ namespace SunShift
             orderNoticeNotBefore = 0f;
             showOrderOverChat = false;
             phone.AppTapped -= OpenApp;
+            foreach (var item in authoredColors)
+                if (item.Key != null) item.Key.color = item.Value;
+            authoredColors.Clear();
+            authoredLockStates.Clear();
             if (phone.screen != null) phone.screen.color = launcherColor;
             ClosePage();
             SunShiftControls.MenuOpen = false;
@@ -897,8 +983,7 @@ namespace SunShift
                 enlargePhoneAt = float.PositiveInfinity;
                 phone.SetEnlarged(true);
             }
-            if (pendingIntroNotice && page == null && !SunShiftKeySettingsUI.IsOpen &&
-                Time.unscaledTime >= notificationUntil)
+            if (pendingIntroNotice && page == null && !SunShiftKeySettingsUI.IsOpen)
             {
                 pendingIntroNotice = false;
                 ShowAppNotification("你收到一条绿信信息", SunShiftPhoneApp.Chat, 0);
@@ -906,32 +991,20 @@ namespace SunShift
             }
             else if (replies[0] >= 0 && pendingOrderNotice &&
                      Time.unscaledTime >= orderNoticeNotBefore &&
-                     (page == null || showOrderOverChat) &&
-                     (showOrderOverChat || Time.unscaledTime >= notificationUntil))
+                     (page == null || showOrderOverChat))
             {
                 pendingOrderNotice = false;
                 showOrderOverChat = false;
                 orderNoticeNotBefore = 0f;
                 if (HasAvailableOrder) ShowNewOrderNotification();
             }
-            else if (replies[0] >= 0 && pendingStoreNotice && !SunShiftKeySettingsUI.IsOpen && Time.unscaledTime >= notificationUntil)
+            else if (replies[0] >= 0 && pendingStoreNotice && !SunShiftKeySettingsUI.IsOpen)
             {
                 pendingStoreNotice = false;
                 ShowAppNotification("有可解锁的新内容", SunShiftPhoneApp.Store);
             }
             RefreshFoodHomeBadge();
-            if (notification != null)
-            {
-                notification.transform.parent.gameObject.SetActive(Time.unscaledTime < notificationUntil);
-                notification.transform.parent.SetAsLastSibling();
-                float enter = Mathf.Clamp01((Time.unscaledTime - notificationStarted) / .32f);
-                float ease = 1 - Mathf.Pow(1 - enter, 3);
-                float exit = Mathf.Clamp01((notificationUntil - Time.unscaledTime) / .22f);
-                notificationGroup.alpha = ease * exit;
-                notificationGroup.blocksRaycasts = notificationButton.interactable && ease > .9f && exit > .5f;
-                ((RectTransform)notification.transform.parent).anchoredPosition =
-                    new Vector2(20, Mathf.Lerp(70, -45, ease) + (1 - exit) * 25);
-            }
+            UpdateNotifications();
             if (page == null) return;
             FitPage();
             if (clock != null)
@@ -1111,7 +1184,7 @@ namespace SunShift
                     {
                         if (contact != 0) return;
                         pendingOrderNotice = HasAvailableOrder;
-                        orderNoticeNotBefore = Time.unscaledTime + 1f;
+                        orderNoticeNotBefore = Time.unscaledTime;
                         showOrderOverChat = true;
                     }));
                 }

@@ -25,9 +25,10 @@ namespace SunShift.Editor
             ChineseInspector.Field(serializedObject,"chaseSpeed","追击速度（米/秒）","发现老鼠后通过导航追击的移动速度。");
             ChineseInspector.Field(serializedObject,"patrolTurnSpeed","巡逻转身速度（度/秒）","巡逻时模型朝向变化的最大速度；越大转身越快，不改变曲线形状。");
             ChineseInspector.Field(serializedObject,"waypointWait","到点停留时间（秒）","到达每个路径点后的停留时间；设为 0 可连续巡逻。");
-            ChineseInspector.Field(serializedObject,"repathInterval","追击／返回寻路间隔（秒）","重新计算导航目标的间隔；越小追踪越及时，寻路开销也越高。不影响曲线巡逻。");
+            ChineseInspector.Field(serializedObject,"arrivalDistance","返回到达距离（米）","返回目标附近多少米视为到达，默认 0.25 米。返回会跳过导航无法到达的路径点；全部不可达时尝试回到出生位置。过大会导致接回曲线时位置跳变。");
+            ChineseInspector.Field(serializedObject,"repathInterval","追击／返回寻路间隔（秒）","追击时更新目标、返回路径失效时重试的间隔。返回路径有效时持续沿原路径行走。不影响曲线巡逻。");
             ChineseInspector.Section("索敌缓冲");
-            ChineseInspector.Field(serializedObject,"returnDelay","脱战后等待（秒）","玩家进入阴影后原地等待，再以巡逻速度返回最近路径点；没有路线时返回出生位置。");
+            ChineseInspector.Field(serializedObject,"returnDelay","脱战后等待（秒）","玩家进入阴影后原地等待，再以巡逻速度返回最近的可达路径点；没有可达路线时返回出生位置。");
             ChineseInspector.Section("头顶提示");
             ChineseInspector.Field(serializedObject,"noticeSize","符号大小","头顶感叹号和问号的字体大小。");
             ChineseInspector.Field(serializedObject,"noticeDuration","提示持续时间（秒）","发现玩家显示感叹号，丢失目标显示问号；再次切换时重新计时，0 为关闭。");
@@ -47,6 +48,13 @@ namespace SunShift.Editor
             EditorGUILayout.Space();
             bool show=EditorGUILayout.Toggle("显示所有巡逻路线",ShowRoutes);
             if(show!=ShowRoutes) { EditorPrefs.SetBool(ShowKey,show); SceneView.RepaintAll(); }
+            RatThreatTargetEditor.SightToggle();
+            if(GUILayout.Button("查看该路人与老鼠的视线"))
+            {
+                var rats=Object.FindObjectsOfType<RatThreatTarget>();
+                var rat=System.Array.Find(rats,r=>r.gameObject.scene==person.gameObject.scene);
+                if(rat!=null) RatThreatTargetEditor.Frame(rat,person);
+            }
             EditorGUILayout.HelpBox("巡逻沿贝塞尔曲线匀速移动。选中后拖动圆形路径点或方形控制柄；两个控制柄镜像联动，保持切线平滑。红色路段表示地面或建筑冲突。黄色虚线为追击/返回的 NavMesh 路径。",MessageType.Info);
             if(GUILayout.Button("查看当前巡逻路线")) Frame((PedestrianController)target);
         }

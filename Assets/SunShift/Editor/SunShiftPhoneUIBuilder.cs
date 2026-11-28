@@ -121,6 +121,7 @@ namespace SunShift.Editor
                 ui.labels[i] = label;
             }
 
+            ui.useScriptLayout = true;
             ui.ApplyLayout();
             if (ui.GetComponent<SunShiftPhoneApps>() != null) InstallApps(ui);
             EditorUtility.SetDirty(ui);

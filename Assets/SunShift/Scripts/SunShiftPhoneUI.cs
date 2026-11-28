@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using System.Collections.Generic;
 using Text = TMPro.TMP_Text;
 
 namespace SunShift
@@ -13,6 +14,14 @@ namespace SunShift
     [RequireComponent(typeof(SunShiftPhoneGamepadNavigation))]
     public sealed class SunShiftPhoneUI : MonoBehaviour
     {
+        [Header("布局来源")]
+        [InspectorName("使用脚本自动布局")]
+        [Tooltip("关闭时，使用场景中编辑好的位置、尺寸、字号和圆角。运行时仅控制手机缩放、时间和应用显示切换。")]
+        public bool useScriptLayout;
+        readonly Dictionary<GameObject, bool> authoredVisibility = new Dictionary<GameObject, bool>();
+        Vector3 authoredScale;
+        bool authoredCaptured;
+        bool? appliedLauncherVisible;
         [Header("摆位 Placement")]
         [Tooltip("距屏幕左下角的偏移")]
         public Vector2 screenMargin = new Vector2(40f, 40f);          // 机身左下角离屏幕左下角多远；X 越大越靠右，Y 越大越靠上
@@ -174,6 +183,28 @@ namespace SunShift
         public void ApplyLayout()
         {
             if (device == null) return;
+            if (!useScriptLayout)
+            {
+                if (!Application.isPlaying) return;
+                if (!authoredCaptured)
+                {
+                    authoredScale = device.localScale;
+                    foreach (var tile in tiles) CaptureVisibility(tile);
+                    foreach (var label in labels) CaptureVisibility(label);
+                    foreach (var dot in dots) CaptureVisibility(dot);
+                    CaptureVisibility(launcherTime);
+                    CaptureVisibility(dock);
+                    authoredCaptured = true;
+                }
+                device.localScale = authoredScale * scale;
+                if (appliedLauncherVisible != LauncherVisible)
+                {
+                    foreach (var item in authoredVisibility)
+                        if (item.Key != null) item.Key.SetActive(LauncherVisible && item.Value);
+                    appliedLauncherVisible = LauncherVisible;
+                }
+                return;
+            }
 
             float w = Mathf.Max(120f, phoneSize.x);
             float h = Mathf.Max(180f, phoneSize.y);
@@ -293,6 +324,22 @@ namespace SunShift
                         w, h, Application.isPlaying ? scale : 1f, Screen.width, Screen.height);
                 }
             }
+        }
+
+        void CaptureVisibility(Graphic graphic)
+        {
+            if (graphic != null) authoredVisibility[graphic.gameObject] = graphic.gameObject.activeSelf;
+        }
+
+        void OnDisable()
+        {
+            if (!authoredCaptured) return;
+            if (device != null) device.localScale = authoredScale;
+            foreach (var item in authoredVisibility)
+                if (item.Key != null) item.Key.SetActive(item.Value);
+            authoredVisibility.Clear();
+            authoredCaptured = false;
+            appliedLauncherVisible = null;
         }
 
         void LayoutGrid(float gridLeft, float gridRight, float gridBottom, float gridTop, float gridW, float gridH)

@@ -32,9 +32,6 @@ namespace SunShift
 
         void Awake()
         {
-            if(city==null) city=FindObjectOfType<SunShiftPrototype>();
-            visuals=GetComponentsInChildren<Renderer>();
-            block=new MaterialPropertyBlock();
             if(GetComponent<Collider>()==null)
             {
                 var body=gameObject.AddComponent<CapsuleCollider>();
@@ -43,6 +40,13 @@ namespace SunShift
                 body.center=Vector3.up*.4f;
             }
             if(GetComponent<SunShiftCaughtUI>()==null) gameObject.AddComponent<SunShiftCaughtUI>();
+        }
+        void OnEnable()
+        {
+            if(city==null) city=FindObjectOfType<SunShiftPrototype>();
+            // Runtime caches are lost on a script reload; Awake is not called again.
+            visuals=GetComponentsInChildren<Renderer>();
+            block=new MaterialPropertyBlock();
         }
         void OnValidate() { detectionRadius=Mathf.Max(0,detectionRadius); }
         void Update()
@@ -63,11 +67,23 @@ namespace SunShift
             }
         }
         public bool CanBeSeenBy(Vector3 observer,float range)
+            => GetVisibility(observer,range,out _)==Visibility.Visible;
+
+        public enum Visibility { Visible, Disabled, Hidden, OutOfRange, Occluded, MissingCity }
+        public static Vector3 SightOrigin(Vector3 observer) => observer+Vector3.up*.7f;
+        public Vector3 SightTarget => transform.position+Vector3.up*.4f;
+
+        // Shared by gameplay and Scene diagnostics so debug lines use the exact same query.
+        public Visibility GetVisibility(Vector3 observer,float range,out RaycastHit obstruction)
         {
-            if(!isActiveAndEnabled || IsHidden || Vector3.Distance(observer,transform.position)>Mathf.Max(0,range)) return false;
-            if(!requireLineOfSight) return true;
-            Vector3 from=observer+Vector3.up*.7f, to=transform.position+Vector3.up*.4f;
-            return !city.HasSightObstacle(from,to);
+            obstruction=default;
+            if(!isActiveAndEnabled) return Visibility.Disabled;
+            if(city==null) return Visibility.MissingCity;
+            if(IsHidden) return Visibility.Hidden;
+            if(Vector3.Distance(observer,transform.position)>Mathf.Max(0,range)) return Visibility.OutOfRange;
+            if(requireLineOfSight && city.HasSightObstacle(SightOrigin(observer),SightTarget,out obstruction))
+                return Visibility.Occluded;
+            return Visibility.Visible;
         }
         public void ReceiveAttack()
         {
