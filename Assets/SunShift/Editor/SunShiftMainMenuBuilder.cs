@@ -63,9 +63,9 @@ namespace SunShift.Editor
             Image(stage, "Title Accent", 180, 231, 64, 5, new Color32(238, 177, 71, 255), null, 0);
             Label(stage, "SUN SHIFT", 176, 270, 780, 125, 88, Color.white);
             Label(stage, "穿行城市，追随光影。", 183, 405, 620, 50, 29, new Color32(170, 190, 202, 255));
-            controller.startButton = Button(stage, "开始游戏", 520, new Color32(32, 141, 132, 255), sprite);
-            controller.settingsButton = Button(stage, "按键设置", 630, new Color32(37, 55, 73, 255), sprite);
-            controller.quitButton = Button(stage, "退出游戏", 740, new Color32(37, 55, 73, 255), sprite);
+            controller.startButton = Button(stage, "开始游戏", 520, 0);
+            controller.settingsButton = Button(stage, "按键设置", 630, 1);
+            controller.quitButton = Button(stage, "退出游戏", 740, 2);
             controller.status = Label(stage, "", 184, 859, 650, 45, 20, new Color32(238, 177, 71, 255));
             new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -105,18 +105,18 @@ namespace SunShift.Editor
             text.raycastTarget = false;
             return text;
         }
-        static Button Button(Transform parent, string title, float y, Color color, Sprite sprite)
+        static Button Button(Transform parent, string title, float y, int icon)
         {
-            Image(parent, title, 180, y, 500, 84, color, sprite, 14);
-            var rect = parent.GetChild(parent.childCount - 1).GetComponent<RectTransform>();
-            var image = rect.GetComponent<Image>(); image.raycastTarget = true;
+            var rect = Rect(parent, title, 180, y, 500, 84);
+            var graphic = rect.gameObject.AddComponent<SunShiftMainMenuButtonGraphic>();
+            graphic.icon = icon;
+            graphic.previewSelected = icon == 0;
             var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            var colors = button.colors;
-            colors.selectedColor = new Color(1.3f, 1.3f, 1.3f);
-            colors.highlightedColor = new Color(1.2f, 1.2f, 1.2f);
-            button.colors = colors;
-            Label(rect, title, 30, 0, 440, 84, 28, Color.white);
+            button.targetGraphic = graphic;
+            button.transition = Selectable.Transition.None;
+            graphic.label = Label(rect, title, 90, 0, 384, 84, 32, Color.white);
+            graphic.label.alignment = TextAlignmentOptions.Center;
+            graphic.Refresh();
             return button;
         }
     }

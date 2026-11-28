@@ -18,7 +18,7 @@ namespace SunShift
         };
         static readonly KeyCode[] KeyboardDefaults =
         {
-            KeyCode.W, KeyCode.S, KeyCode.A, KeyCode.D, KeyCode.Q, KeyCode.E, KeyCode.B,
+            KeyCode.W, KeyCode.S, KeyCode.A, KeyCode.D, KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.B,
             KeyCode.T, KeyCode.Space, KeyCode.Tab, KeyCode.F, KeyCode.Equals, KeyCode.Minus
         };
         static readonly KeyCode[] PadDefaults =

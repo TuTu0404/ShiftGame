@@ -15,22 +15,45 @@ namespace SunShift
         public float lidAngle = 108f;
         public float sinkDistance = 1.15f;
         public float duration = .5f;
+        [Min(.01f), Tooltip("出井时，角色完全出来后盖子缓慢合上的时间（秒）。")]
+        public float exitCloseDuration = .65f;
+        [Range(0f, 180f)] public float proximityOpenAngle = 90f;
+        [UnityEngine.Serialization.FormerlySerializedAs("proximityLiftDuration")]
+        [Min(.01f)] public float proximityOpenDuration = .2f;
 
         enum Phase { Closed, Opening, Inside, Closing }
 
         Phase phase;
         float t;
         Vector3 lidClosedEuler;
+        Vector3 lidClosedPosition;
+        bool lidInitialized;
+        float proximityOpen;
+        float entryStartAngle;
+        bool waitForPlayerToLeave;
+        bool exitMovementReleased;
         Transform[] visuals;
         Vector3[] visualHomes;
         Vector3[] visualScales;
         Renderer[] playerRenderers;
         bool[] rendererStates;
 
+        void Awake()
+        {
+            InitializeLid();
+        }
+
+        void InitializeLid()
+        {
+            if (lidInitialized || hinge == null) return;
+            lidClosedEuler = hinge.localEulerAngles;
+            lidClosedPosition = hinge.localPosition;
+            lidInitialized = true;
+        }
+
         void Start()
         {
             if (city == null) city = FindObjectOfType<SunShiftPrototype>();
-            if (hinge != null) lidClosedEuler = hinge.localEulerAngles;
         }
 
         void ResolveVisual()
@@ -57,7 +80,8 @@ namespace SunShift
             return delta.sqrMagnitude <= enterRadius * enterRadius;
         }
 
-        public bool PlayerInside { get { return phase == Phase.Opening || phase == Phase.Inside || phase == Phase.Closing; } }
+        public bool PlayerInside { get { return phase == Phase.Opening || phase == Phase.Inside ||
+                                               (phase == Phase.Closing && !exitMovementReleased); } }
         public bool CanInteract => isActiveAndEnabled && phase == Phase.Closed &&
                                    city != null && city.actor != null && PlayerNear() &&
                                    !SunShiftControls.GameplayBlocked;
@@ -75,12 +99,22 @@ namespace SunShift
 
         void TickClosed()
         {
+            InitializeLid();
+            if (!PlayerNear()) waitForPlayerToLeave = false;
+            proximityOpen = Mathf.MoveTowards(proximityOpen, CanInteract && !waitForPlayerToLeave ? 1f : 0f,
+                Time.deltaTime / Mathf.Max(.01f, proximityOpenDuration));
+            if (hinge != null)
+                hinge.localEulerAngles = lidClosedEuler + new Vector3(0f, 0f,
+                    -proximityOpenAngle * Mathf.SmoothStep(0f, 1f, proximityOpen));
             if (CanInteract && SunShiftControls.Down(SunShiftAction.Interact)) BeginEnter();
         }
 
         void BeginEnter()
         {
             if (city == null || city.actor == null) return;
+            InitializeLid();
+            exitMovementReleased = false;
+            entryStartAngle = proximityOpenAngle * Mathf.SmoothStep(0f, 1f, proximityOpen);
             ResolveVisual();
             playerRenderers = city.actor.GetComponentsInChildren<Renderer>(true);
             rendererStates = new bool[playerRenderers.Length];
@@ -102,6 +136,7 @@ namespace SunShift
             {
                 phase = Phase.Inside;
                 Pose(1f, true);
+                proximityOpen = 0f;
                 var phone = FindObjectOfType<SunShiftPhoneApps>();
                 if (phone != null) phone.SaveCheckpoint(this);
             }
@@ -116,17 +151,24 @@ namespace SunShift
             {
                 phase = Phase.Closing;
                 t = 0f;
+                waitForPlayerToLeave = true;
             }
         }
 
         void TickClosing()
         {
-            t += Time.deltaTime / Mathf.Max(duration, .01f);
+            float exitDuration = Mathf.Max(duration, .01f) * .70f + Mathf.Max(exitCloseDuration, .01f);
+            t += Time.deltaTime / exitDuration;
             Pose(Mathf.Clamp01(t), false);
+            float bodyEnd = Mathf.Max(duration, .01f) * .70f / exitDuration;
+            if (!exitMovementReleased && t >= bodyEnd)
+            {
+                exitMovementReleased = true;
+                if (city != null) city.movementLocked = false;
+            }
             if (t >= 1f)
             {
                 phase = Phase.Closed;
-                if (city != null) city.movementLocked = false;
             }
         }
 
@@ -140,10 +182,22 @@ namespace SunShift
         // hinge (0 shut, 1 wide clear), `body` drives the character (0 on the cover, 1 under the street).
         void Pose(float u, bool entering)
         {
-            float open = Ramp(u, 0f, .28f) * (1f - Ramp(u, .70f, 1f));
-            float body = entering ? Ramp(u, .28f, .70f) : 1f - Ramp(u, .28f, .70f);
+            float exitDuration = Mathf.Max(duration, .01f) * .70f + Mathf.Max(exitCloseDuration, .01f);
+            float openEnd = entering ? .28f : Mathf.Max(duration, .01f) * .28f / exitDuration;
+            float bodyEnd = entering ? .70f : Mathf.Max(duration, .01f) * .70f / exitDuration;
+            float open = Ramp(u, 0f, openEnd) * (1f - Ramp(u, bodyEnd, 1f));
+            float angle = entering
+                ? Mathf.Lerp(entryStartAngle, lidAngle, Ramp(u, 0f, .28f)) *
+                  (1f - Ramp(u, .70f, 1f))
+                : lidAngle * open;
+            float body = entering ? Ramp(u, .28f, .70f) : 1f - Ramp(u, openEnd, bodyEnd);
             if (hinge != null)
-                hinge.localEulerAngles = lidClosedEuler + new Vector3(0f, 0f, -lidAngle * open);
+            {
+                hinge.localEulerAngles = lidClosedEuler + new Vector3(0f, 0f, -angle);
+                hinge.localPosition = lidClosedPosition;
+            }
+            // After climbing out, movement and rolling own the player's visual pose again.
+            if (!entering && exitMovementReleased) return;
             if (playerRenderers != null)
                 for (int i = 0; i < playerRenderers.Length; i++)
                     if (playerRenderers[i] != null)
@@ -164,9 +218,17 @@ namespace SunShift
 
         public void ResetAfterCheckpoint()
         {
+            InitializeLid();
+            proximityOpen = 0f;
+            waitForPlayerToLeave = false;
+            if (hinge != null)
+            {
+                hinge.localPosition = lidClosedPosition;
+                hinge.localEulerAngles = lidClosedEuler;
+            }
             if (phase == Phase.Closed) return;
             Pose(1f, false);
-            if (city != null) city.movementLocked = false;
+            if (city != null && !exitMovementReleased) city.movementLocked = false;
             phase = Phase.Closed;
             t = 0;
         }

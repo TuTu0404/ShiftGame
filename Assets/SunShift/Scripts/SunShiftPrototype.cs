@@ -90,7 +90,7 @@ namespace SunShift
         [Range(-180,360)] public float sunAngleMin = -90;
         [Range(-180,360)] public float sunAngleMax = 90;
         public bool sunAtLimit;
-        [Tooltip("天气应用解锁后，Q/E 可无限制旋转太阳。留空会自动寻找手机。")]
+        [Tooltip("天气应用解锁后，可无限制旋转太阳，默认使用左右方向键。留空会自动寻找手机。")]
         public SunShiftPhoneApps phoneApps;
         [Tooltip("Owned by the sewer: movement is suspended while the player is under a lid.")]
         public bool movementLocked;
