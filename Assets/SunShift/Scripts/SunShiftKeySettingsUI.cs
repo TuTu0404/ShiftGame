@@ -2,8 +2,6 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using TMPro;
-using Text = TMPro.TMP_Text;
 
 namespace SunShift
 {
@@ -14,20 +12,18 @@ namespace SunShift
         static SunShiftKeySettingsUI instance;
         public static bool IsOpen => instance != null && instance.visible;
         bool visible;
-        TMP_FontAsset font;
-        GameObject content;
+        const string PanelResource = "SunShift/PhoneArt/ControlsPanel";
+        SunShiftPhoneAppLayout layout;
         Action closed;
-        Text prompt;
-        Button[,] bindings;
         SunShiftAction captureAction;
         bool capturePad;
         int captureFrame;
         bool navigationBeforeCapture;
-        static readonly Color Background = new Color32(24, 33, 49, 255);
-        static readonly Color Surface = new Color32(40, 53, 74, 255);
+        static readonly string[] Footer = { "恢复默认", "取消改键", "清除手柄绑定", "完成 / 返回" };
 
         public static void Open(Action onClose)
         {
+            if (IsOpen) return;
             if (instance == null) instance = FindObjectOfType<SunShiftKeySettingsUI>();
             if (instance == null)
                 instance = new GameObject("Key Settings UI", typeof(RectTransform)).AddComponent<SunShiftKeySettingsUI>();
@@ -43,83 +39,79 @@ namespace SunShift
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.matchWidthOrHeight = .5f;
+            var backdrop = GetComponent<Image>();
+            if (backdrop == null) backdrop = gameObject.AddComponent<Image>();
+            backdrop.color = new Color32(87, 99, 77, 255);
+            GetComponent<GraphicRaycaster>().enabled = false;
             canvas.enabled = false;
         }
 
         void Show(Action onClose)
         {
+            if (layout == null)
+            {
+                layout = GetComponentInChildren<SunShiftPhoneAppLayout>(true);
+                if (layout == null)
+                {
+                    var prefab = Resources.Load<GameObject>(PanelResource);
+                    if (prefab == null || !prefab.TryGetComponent<SunShiftPhoneAppLayout>(out var panel))
+                    {
+                        Debug.LogError("无法加载按键设置面板 " + PanelResource, this);
+                        onClose?.Invoke();
+                        return;
+                    }
+                    layout = Instantiate(panel, transform, false);
+                }
+            }
             closed = onClose;
-            if (font == null)
-                font = SunShiftPhoneTypography.Font;
-            if (content == null) Build();
-            content.SetActive(true);
+            layout.gameObject.SetActive(true);
             visible = true;
             GetComponent<Canvas>().enabled = true;
+            GetComponent<GraphicRaycaster>().enabled = true;
+            FitPanel();
             SunShiftControls.MenuOpen = true;
             SunShiftControls.SuppressFrame();
-            Refresh();
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(bindings[0, 0].gameObject);
+            Refresh(SunShiftAction.Forward, false);
         }
 
-        void Build()
+        void OnRectTransformDimensionsChange()
         {
-            var overlay = Rect(transform, "Overlay", 0, 0, 0, 0);
-            overlay.anchorMin = Vector2.zero; overlay.anchorMax = Vector2.one;
-            overlay.offsetMin = overlay.offsetMax = Vector2.zero;
-            Image(overlay, new Color(0, 0, 0, .7f));
-            content = overlay.gameObject;
-            var panel = Rect(overlay, "Key Settings Panel", 0, 0, 1000, 820);
-            panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one * .5f;
-            Image(panel, Background);
-            Label(panel, "按键设置", 42, 28, 700, 48, 32);
-            Label(panel, "点击键位后按下新按键 · 自动保存 · 重复键位自动交换", 42, 81, 900, 32, 18);
-            Label(panel, "操作", 42, 126, 400, 32, 20);
-            Label(panel, "键盘", 462, 126, 210, 32, 20);
-            Label(panel, "手柄按钮", 704, 126, 250, 32, 20);
-            bindings = new Button[SunShiftControls.Names.Length, 2];
-            for (int i = 0; i < SunShiftControls.Names.Length; i++)
-            {
-                var action = (SunShiftAction)i;
-                float y = 167 + i * 39;
-                Label(panel, SunShiftControls.Names[i], 42, y, 400, 34, 19);
-                bindings[i, 0] = Button(panel, "", 462, y, 210, 33, () => BeginCapture(action, false));
-                bindings[i, 1] = Button(panel, "", 704, y, 250, 33, () => BeginCapture(action, true));
-            }
-            prompt = Label(panel, "左摇杆移动 / 菜单导航，确认键选择，返回键返回", 42, 684, 912, 45, 18);
-            Button(panel, "恢复默认", 42, 749, 210, 42, () => { CancelCapture(); SunShiftControls.ResetBindings(); Refresh(); });
-            Button(panel, "取消改键", 284, 749, 210, 42, CancelCapture);
-            Button(panel, "清除手柄绑定", 526, 749, 210, 42, () =>
-            {
-                if (SunShiftControls.Capturing && capturePad) Complete(KeyCode.None);
-            });
-            Button(panel, "完成 / 返回", 768, 749, 186, 42, Close);
+            if (visible && layout != null) FitPanel();
+        }
+
+        void FitPanel()
+        {
+            var rect = (RectTransform)layout.transform;
+            var size = ((RectTransform)transform).rect.size;
+            var design = new Vector2(1920, 1080);
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = design;
+            rect.localScale = Vector3.one * Mathf.Min(size.x / design.x, size.y / design.y);
         }
 
         void BeginCapture(SunShiftAction action, bool pad)
         {
-            CancelCapture();
             captureAction = action; capturePad = pad; captureFrame = Time.frameCount;
-            if (EventSystem.current != null)
+            if (!SunShiftControls.Capturing && EventSystem.current != null)
             {
                 navigationBeforeCapture = EventSystem.current.sendNavigationEvents;
                 EventSystem.current.sendNavigationEvents = false;
             }
             SunShiftControls.Capturing = true;
-            prompt.text = SunShiftControls.Names[(int)action] + (pad ? " · 请按手柄按钮" : " · 请按键盘按键") + " · Esc 取消";
+            Refresh(action, pad);
         }
 
         void Update()
         {
-            if (SunShiftSceneTransition.IsRunning) return;
-            if (SunShiftPauseMenu.IsPaused || (SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Escape))) return;
-            if (!visible) return;
+            if (!visible || SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
             if (!SunShiftControls.Capturing)
             {
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) Close();
+                if (!SunShiftControls.Suppressed && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))) Close();
                 return;
             }
             if (Time.frameCount <= captureFrame + 1) return;
-            if (Input.GetKeyDown(KeyCode.Escape)) { CancelCapture(); return; }
+            if (Input.GetKeyDown(KeyCode.Escape)) { CancelEdit(); return; }
             foreach (KeyCode key in Enum.GetValues(typeof(KeyCode)))
             {
                 bool pad = key >= KeyCode.JoystickButton0 && key <= KeyCode.JoystickButton19;
@@ -133,8 +125,7 @@ namespace SunShift
         void Complete(KeyCode key)
         {
             SunShiftControls.Bind(captureAction, capturePad, key);
-            CancelCapture();
-            Refresh();
+            CancelEdit();
         }
 
         void CancelCapture()
@@ -143,25 +134,76 @@ namespace SunShift
                 EventSystem.current.sendNavigationEvents = navigationBeforeCapture;
             SunShiftControls.Capturing = false;
             SunShiftControls.SuppressFrame();
-            if (prompt != null) prompt.text = "左摇杆移动 / 菜单导航，确认键选择，返回键返回";
         }
 
-        void Refresh()
+        void CancelEdit()
         {
+            CancelCapture();
+            Refresh(captureAction, capturePad);
+        }
+
+        void Refresh(SunShiftAction selected, bool selectPad)
+        {
+            bool capturing = SunShiftControls.Capturing;
+            layout.Show(capturing ? "controlsCapture" : "controls");
+            var cells = new Button[SunShiftControls.Names.Length, 2];
             for (int i = 0; i < SunShiftControls.Names.Length; i++)
                 for (int pad = 0; pad < 2; pad++)
                 {
-                    var key = SunShiftControls.Binding((SunShiftAction)i, pad == 1);
-                    bindings[i, pad].GetComponentInChildren<Text>().text =
-                        i < 4 && pad == 1 && key == KeyCode.None ? "左摇杆" : SunShiftControls.KeyLabel(key);
+                    var action = (SunShiftAction)i;
+                    bool gamepad = pad == 1;
+                    string hit = "Key_" + i + (gamepad ? "_Gamepad" : "_Keyboard");
+                    bool active = capturing && action == captureAction && gamepad == capturePad;
+                    var key = SunShiftControls.Binding(action, gamepad);
+                    string text = gamepad && i < 4 && key == KeyCode.None ? "左摇杆" : SunShiftControls.KeyLabel(key);
+                    layout.Text((gamepad ? "手柄 · " : "键盘 · ") + SunShiftControls.Names[i]).text =
+                        active ? "按下新按键…" : text;
+                    var button = cells[i, pad] = layout.Button(hit);
+                    var colors = button.colors;
+                    colors.normalColor = active ? new Color32(248, 191, 76, 115) : Color.clear;
+                    colors.highlightedColor = colors.selectedColor = new Color32(248, 191, 76, active ? (byte)115 : (byte)65);
+                    colors.pressedColor = new Color32(248, 191, 76, 130);
+                    colors.fadeDuration = 0;
+                    button.targetGraphic.color = Color.white;
+                    button.transition = Selectable.Transition.ColorTint;
+                    button.colors = colors;
+                    layout.Bind(hit, () => BeginCapture(action, gamepad));
                 }
+            layout.Text("改键提示").text = capturing
+                ? SunShiftControls.Names[(int)captureAction] + (capturePad ? " · 请按手柄按钮" : " · 请按键盘按键") + " · Esc 取消"
+                : "左摇杆移动 / 菜单导航，确认键选择，返回键返回";
+            layout.Bind(Footer[0], () => { SunShiftControls.ResetBindings(); CancelEdit(); });
+            layout.Bind(Footer[1], CancelEdit);
+            layout.Bind(Footer[2], () => { if (SunShiftControls.Capturing && capturePad) Complete(KeyCode.None); });
+            layout.Bind(Footer[3], Close);
+
+            // Keep directional input inside the book even when the launcher is visible underneath.
+            int last = cells.GetLength(0) - 1;
+            for (int row = 0; row <= last; row++)
+                for (int col = 0; col < 2; col++)
+                    cells[row, col].navigation = new Navigation {
+                        mode = Navigation.Mode.Explicit,
+                        selectOnLeft = cells[row, 0], selectOnRight = cells[row, 1],
+                        selectOnUp = cells[Mathf.Max(0, row - 1), col],
+                        selectOnDown = row < last ? cells[row + 1, col] : layout.Button(Footer[col * 2 + 1])
+                    };
+            for (int i = 0; i < Footer.Length; i++)
+                layout.Button(Footer[i]).navigation = new Navigation {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnLeft = layout.Button(Footer[Mathf.Max(0, i - 1)]),
+                    selectOnRight = layout.Button(Footer[Mathf.Min(Footer.Length - 1, i + 1)]),
+                    selectOnUp = cells[last, i / 2]
+                };
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(cells[(int)selected, selectPad ? 1 : 0].gameObject);
         }
 
         void Close()
         {
             CancelCapture();
             visible = false;
-            content.SetActive(false);
+            layout.gameObject.SetActive(false);
+            GetComponent<GraphicRaycaster>().enabled = false;
             GetComponent<Canvas>().enabled = false;
             SunShiftControls.MenuOpen = false;
             var callback = closed; closed = null;
@@ -176,43 +218,7 @@ namespace SunShift
 
         void OnDisable()
         {
-            if (!visible) return;
-            CancelCapture();
-            visible = false;
-            SunShiftControls.MenuOpen = false;
-        }
-
-
-        static RectTransform Rect(Transform parent, string name, float x, float y, float w, float h)
-        {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
-            rect.anchoredPosition = new Vector2(x, -y);
-            rect.sizeDelta = new Vector2(w, h);
-            return rect;
-        }
-
-        static void Image(RectTransform rect, Color color) { rect.gameObject.AddComponent<Image>().color = color; }
-
-        Text Label(Transform parent, string text, float x, float y, float w, float h, int size)
-        {
-            var label = Rect(parent, text, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
-            label.font = font;
-            label.text = text; label.fontSize = size; label.color = Color.white;
-            label.alignment = TextAlignmentOptions.Left; label.raycastTarget = false;
-            return label;
-        }
-
-        Button Button(Transform parent, string text, float x, float y, float w, float h, Action clicked)
-        {
-            var rect = Rect(parent, text, x, y, w, h);
-            Image(rect, Surface);
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = rect.GetComponent<Image>();
-            button.onClick.AddListener(() => clicked());
-            Label(rect, text, 12, 0, w - 24, h, 18).alignment = TextAlignmentOptions.Center;
-            return button;
+            if (visible) CloseForRespawn();
         }
     }
 }

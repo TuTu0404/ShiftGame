@@ -117,7 +117,16 @@ namespace SunShift
 
         public static string KeyLabel(KeyCode key)
         {
-            if (key == KeyCode.None) return "未绑定";
+            switch (key)
+            {
+                case KeyCode.None: return "未绑定";
+                case KeyCode.LeftArrow: return "←";
+                case KeyCode.RightArrow: return "→";
+                case KeyCode.UpArrow: return "↑";
+                case KeyCode.DownArrow: return "↓";
+                case KeyCode.Equals: return "=";
+                case KeyCode.Minus: return "−";
+            }
             if (key >= KeyCode.JoystickButton0 && key <= KeyCode.JoystickButton19)
             {
                 string[] buttons = { "A", "B", "X", "Y", "LB", "RB", "Back / View", "Start / Menu", "LS", "RS" };

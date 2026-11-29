@@ -15,6 +15,15 @@ namespace SunShift
                 case SunShiftPhoneApp.Food: return ArtDirectory + "OrderPage";
                 case SunShiftPhoneApp.Browser: return ArtDirectory + "MapPage";
                 case SunShiftPhoneApp.Store: return ArtDirectory + "StorePage";
+                case SunShiftPhoneApp.Clock:
+                case SunShiftPhoneApp.Settings:
+                case SunShiftPhoneApp.Weather:
+                case SunShiftPhoneApp.Chat:
+                case SunShiftPhoneApp.Camera:
+                case SunShiftPhoneApp.Photos:
+                case SunShiftPhoneApp.Fitness:
+                case SunShiftPhoneApp.Satellite:
+                    return ArtDirectory + app + "Page";
                 default: throw new ArgumentOutOfRangeException(nameof(app));
             }
         }
@@ -23,19 +32,26 @@ namespace SunShift
         {
             var ui = phone != null ? phone : GetComponent<SunShiftPhoneUI>();
             if (ui.device == null) return null;
-            foreach (var view in ui.device.GetComponentsInChildren<SunShiftPhonePageView>(true))
-                if (view.app == app && view.transform.parent == ui.device) return view;
+            foreach (Transform child in ui.device)
+                if (child.TryGetComponent<SunShiftPhonePageView>(out var view) && view.app == app) return view;
             return null;
         }
 
-        public bool HasAuthoredTicketPages => FindTicketPage(SunShiftPhoneApp.Food) != null &&
-            FindTicketPage(SunShiftPhoneApp.Browser) != null && FindTicketPage(SunShiftPhoneApp.Store) != null;
+        public bool HasAuthoredTicketPages
+        {
+            get
+            {
+                for (int i = 0; i < LauncherLabels.Length; i++)
+                    if (FindTicketPage((SunShiftPhoneApp)i) == null) return false;
+                return true;
+            }
+        }
 
         void HideTicketPages()
         {
             if (phone.device == null) return;
-            foreach (var view in phone.device.GetComponentsInChildren<SunShiftPhonePageView>(true))
-                view.gameObject.SetActive(false);
+            foreach (Transform child in phone.device)
+                if (child.TryGetComponent<SunShiftPhonePageView>(out _)) child.gameObject.SetActive(false);
         }
 
         SunShiftPhonePageView OpenTicketPage(SunShiftPhoneApp app)
@@ -53,11 +69,28 @@ namespace SunShift
             openTicketView = view;
             if (ticketBoard != null) ticketBoard.gameObject.SetActive(false);
             view.gameObject.SetActive(true);
+            if (view.GetComponent<SunShiftPhoneAppLayout>() != null) return view;
             view.SetPaperTheme(lightMode,TicketTextColor);
             SyncPageStatus(view);
             homeButton = view.home;
             view.Bind(view.home,ReturnHome);
             return view;
+        }
+
+        SunShiftPhoneAppLayout OpenDesignedState(SunShiftPhoneApp app, string key, Action backAction = null)
+        {
+            var view = OpenTicketPage(app);
+            var layout = view.GetComponent<SunShiftPhoneAppLayout>();
+            layout.Show(key);
+            if (app != SunShiftPhoneApp.Settings) layout.SetNightPaper(!lightMode);
+            view.time = layout.Text("时间");
+            view.battery = layout.Text("电量");
+            homeButton = view.home = layout.Button("桌面");
+            back = backAction ?? ReturnHome;
+            layout.Bind("返回", () => back?.Invoke());
+            layout.Bind("桌面", ReturnHome);
+            SyncPageStatus(view);
+            return layout;
         }
 
         void FitNewTicketPage(SunShiftPhonePageView view)
@@ -69,6 +102,7 @@ namespace SunShift
 
         void SyncPageStatus(SunShiftPhonePageView view)
         {
+            if (view.time == null || view.battery == null) return;
             if (phone.statusTime != null && view.time.text != phone.statusTime.text) view.time.text = phone.statusTime.text;
             if (phone.statusBattery != null && view.battery.text != phone.statusBattery.text) view.battery.text = phone.statusBattery.text;
             if (view.time.gameObject.activeSelf != phone.showStatusBar) view.time.gameObject.SetActive(phone.showStatusBar);
@@ -181,7 +215,9 @@ namespace SunShift
             }
         }
 
-        public void SetTicketPagePreview(SunShiftPhoneApp? app)
+        public void SetTicketPagePreview(SunShiftPhoneApp? app) => SetTicketStatePreview(app, null);
+
+        public void SetTicketStatePreview(SunShiftPhoneApp? app, string stateKey)
         {
             if (Application.isPlaying) return;
             phone = GetComponent<SunShiftPhoneUI>();
@@ -190,6 +226,16 @@ namespace SunShift
             SetTicketHomePreview(view == null);
             if (view == null) return;
             view.gameObject.SetActive(true);
+            if (view.TryGetComponent<SunShiftPhoneAppLayout>(out var layout))
+            {
+                if (layout.states == null || layout.states.Length == 0) return;
+                var active = Array.Find(layout.states, state => state.root != null && state.root.gameObject.activeSelf);
+                layout.Show(stateKey ?? active?.key ?? layout.states[0].key);
+                view.time = layout.Text("时间");
+                view.battery = layout.Text("电量");
+                SyncPageStatus(view);
+                return;
+            }
             SyncPageStatus(view);
             if (view.app == SunShiftPhoneApp.Food) UpdateOrderFields(view.order);
             if (view.app == SunShiftPhoneApp.Store)

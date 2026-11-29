@@ -40,7 +40,7 @@ namespace SunShift
 
         void Update()
         {
-            if (SunShiftSceneTransition.IsRunning || SunShiftCaughtUI.IsCaught || SunShiftControls.Capturing) return;
+            if (SunShiftSceneTransition.IsRunning || SunShiftCaughtUI.IsCaught || SunShiftControls.Capturing || SunShiftKeySettingsUI.IsOpen) return;
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (IsPaused) ContinueGame(); else Open();

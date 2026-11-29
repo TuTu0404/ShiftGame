@@ -85,6 +85,7 @@ namespace SunShift
         float stopwatchStart;
         float stopwatchTotal;
         bool stopwatchRunning;
+        bool satelliteFlipped;
         bool lightMode;
         int mealOrder = -1;
         RenderTexture viewfinder;
@@ -623,6 +624,8 @@ namespace SunShift
                 Vector3 direction = sun.forward;
                 abilityPlayer.sunAngle = Mathf.Repeat(Mathf.Atan2(direction.z, direction.x) * Mathf.Rad2Deg, 360);
             }
+            satelliteFlipped = !satelliteFlipped;
+            if (current == SunShiftPhoneApp.Satellite && page != null) ShowSatellite();
             return true;
         }
 
@@ -979,15 +982,7 @@ namespace SunShift
             UpdateNotifications();
             if (page == null) return;
             FitPage();
-            if (clock != null)
-            {
-                clock.text = phone.GameTime.ToString(@"hh\:mm\:ss");
-            }
-            if (stopwatch != null)
-            {
-                float elapsed = stopwatchTotal + (stopwatchRunning ? Time.unscaledTime - stopwatchStart : 0);
-                stopwatch.text = TimeSpan.FromSeconds(elapsed).ToString(elapsed < 3600 ? @"mm\:ss\.ff" : @"hh\:mm\:ss");
-            }
+            if (clock != null) RefreshClockReadout();
             if (current == SunShiftPhoneApp.Camera && Time.unscaledTime >= nextPreview)
             {
                 nextPreview = Time.unscaledTime + .2f;
@@ -1010,15 +1005,8 @@ namespace SunShift
             switch (current)
             {
                 case SunShiftPhoneApp.Store: ShowStore(); break;
-                case SunShiftPhoneApp.Fitness:
-                    BeginPage("翻滚训练");
-                    Label($"按 {SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Roll, false))} 向当前朝向翻滚", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
-                    break;
-                case SunShiftPhoneApp.Satellite:
-                    BeginPage("卫星连接");
-                    Label($"按 {SunShiftControls.KeyLabel(SunShiftControls.Binding(SunShiftAction.Satellite, false))} 切换太阳方向", Inset, 140, ContentWidth, 95, 20, Ink, TextAnchor.MiddleCenter);
-                    Control("切换太阳方向", Inset, 270, ContentWidth, 48, () => UseSatellite(), true);
-                    break;
+                case SunShiftPhoneApp.Fitness: ShowFitness(); break;
+                case SunShiftPhoneApp.Satellite: ShowSatellite(); break;
                 case SunShiftPhoneApp.Clock: ShowClock(); break;
                 case SunShiftPhoneApp.Settings: ShowSettings(); break;
                 case SunShiftPhoneApp.Weather: ShowWeather(); break;
@@ -1038,20 +1026,19 @@ namespace SunShift
 
         void ShowClock()
         {
-            BeginPage("游戏时间");
-            Panel(Inset, 118, ContentWidth, 107, Card);
-            clock = Label("", Inset, 125, ContentWidth, 67, 35, Ink, TextAnchor.MiddleCenter);
-            Label("24 小时制", Inset, 186, ContentWidth, 28, 15, Muted, TextAnchor.MiddleCenter);
-            Label("秒表", Inset, 253, ContentWidth, 26, 18, Ink);
-            stopwatch = Label("", Inset, 278, ContentWidth, 60, 35, Ink, TextAnchor.MiddleCenter);
-            Control(stopwatchRunning ? "暂停" : "开始", Inset, 351, 116, 42, () =>
+            string state = stopwatchRunning ? "clockRun" : stopwatchTotal > 0 ? "clockPause" : "clock";
+            var view = OpenDesignedState(SunShiftPhoneApp.Clock, state);
+            clock = view.Text("当前游戏时间");
+            stopwatch = view.Text("秒表显示");
+            RefreshClockReadout();
+            view.Bind(stopwatchRunning ? "暂停" : "开始", () =>
             {
                 if (stopwatchRunning) stopwatchTotal += Time.unscaledTime - stopwatchStart;
                 else stopwatchStart = Time.unscaledTime;
                 stopwatchRunning = !stopwatchRunning;
                 ShowClock();
-            }, true);
-            Control("重置", 146, 351, 116, 42, () =>
+            });
+            view.Bind("重置", () =>
             {
                 stopwatchTotal = 0;
                 stopwatchStart = Time.unscaledTime;
@@ -1059,10 +1046,17 @@ namespace SunShift
             });
         }
 
+        void RefreshClockReadout()
+        {
+            clock.text = phone.GameTime.ToString(@"hh\:mm\:ss");
+            float elapsed = stopwatchTotal + (stopwatchRunning ? Time.unscaledTime - stopwatchStart : 0);
+            stopwatch.text = TimeSpan.FromSeconds(elapsed).ToString(elapsed < 3600 ? @"mm\:ss\.ff" : @"hh\:mm\:ss");
+        }
+
         void ShowSettings()
         {
-            BeginPage("显示与时间");
-            Control(lightMode ? "主题  ·  浅色" : "主题  ·  深色", Inset, 118, ContentWidth, 48, () =>
+            var view = OpenDesignedState(SunShiftPhoneApp.Settings, lightMode ? "settings" : "settingsDark");
+            view.Bind("切换主题", () =>
             {
                 lightMode = !lightMode;
                 PlayerPrefs.SetInt(Preferences + "Light", lightMode ? 1 : 0);
@@ -1070,21 +1064,48 @@ namespace SunShift
                 ApplyPreferences();
                 ShowSettings();
             });
-            Label("时间格式  ·  24 小时", Inset + 10, 178, ContentWidth - 20, 48, 16, Ink);
-            Control("切换手机大小", Inset, 238, ContentWidth, 48, () => phone.SetEnlarged(!phone.IsEnlarged));
-            Control("按键设置 · 键盘 / 手柄", Inset, 300, ContentWidth, 48, () => ShowControls(0));
-        }
-
-        void ShowControls(int index)
-        {
-            ClosePage();
-            SunShiftKeySettingsUI.Open(ShowSettings);
+            view.Bind("切换手机大小", () => phone.SetEnlarged(!phone.IsEnlarged));
+            view.Bind("按键设置", () =>
+            {
+                ClosePage();
+                SunShiftKeySettingsUI.Open(ShowSettings);
+            });
         }
 
         void ShowWeather()
         {
-            BeginPage("");
-            Label("阴影旋转角度不在受到限制", Inset, 180, ContentWidth, 100, 22, Ink, TextAnchor.MiddleCenter);
+            var view = OpenDesignedState(SunShiftPhoneApp.Weather, "weather");
+            SetShortcutLabel(view.Text("旋转操作按键"), Shortcut(SunShiftAction.SunLeft) + "  " + Shortcut(SunShiftAction.SunRight));
+        }
+
+        void ShowFitness()
+        {
+            var view = OpenDesignedState(SunShiftPhoneApp.Fitness, "fitness");
+            SetShortcutLabel(view.Text("翻滚操作按键"), Shortcut(SunShiftAction.Roll));
+        }
+
+        void ShowSatellite()
+        {
+            var view = OpenDesignedState(SunShiftPhoneApp.Satellite, satelliteFlipped ? "satelliteFlip" : "satellite");
+            SetShortcutLabel(view.Text("快捷键"), "快捷键  " + Shortcut(SunShiftAction.Satellite));
+            view.Bind("切换太阳方向", () => UseSatellite());
+        }
+
+        static string Shortcut(SunShiftAction action)
+        {
+            var key = SunShiftControls.Binding(action, SunShiftControls.GamepadActive);
+            return key == KeyCode.Space ? "空格" : SunShiftControls.KeyLabel(key);
+        }
+
+        static void SetShortcutLabel(Text label, string value)
+        {
+            if (!label.enableAutoSizing)
+            {
+                label.fontSizeMax = label.fontSize;
+                label.fontSizeMin = label.fontSizeMax * .45f;
+                label.enableAutoSizing = true;
+            }
+            label.text = value;
         }
 
         void PromoteConversation(int contact)
@@ -1094,112 +1115,125 @@ namespace SunShift
             if (chatListVisible) ShowChatList();
         }
 
+        static readonly string[] ChatStates = { "bossIntro", "mom", "landlord", "xiaoyu", "riders", "yuxia" };
+        int chatVisit;
+
+        bool IsChatUnread(int contact) =>
+            (contact == 0 && bossUnread) || (contact == ShadowLessonContact && shadowLessonUnread);
+
         void ShowChatList()
         {
-            BeginPage("聊天");
+            ++chatVisit;
+            var layout = OpenDesignedState(SunShiftPhoneApp.Chat, shadowLessonReceived ? "chatEnd" : "chat");
             chatListVisible = true;
-            int row = 0;
-            foreach (int i in conversationOrder)
+
+            // Use the slots positioned on the authored Canvas, even after the inbox has been reordered.
+            var slots = new List<float>(Contacts.Length);
+            foreach (int contact in conversationOrder)
             {
-                if (i == ShadowLessonContact && !shadowLessonReceived) continue;
-                int contact = i;
-                float y = 110 + row * 56;
-                row++;
-                string preview = i == 0 && endingReceived ? EndingMessage
-                    : replies[i] < 0 ? Messages[i] : FollowUps[i];
-                Control("", Inset, y, ContentWidth, 54, () => ShowConversation(contact));
-                Panel(26, y + 8, 38, 38, new Color32((byte)(90 + i * 25), (byte)(145 - i * 15), (byte)(140 + i * 20), 255));
-                Label(Contacts[i].Substring(0, 1), 26, y + 8, 38, 38, 22, Color.white, TextAnchor.MiddleCenter);
-                Label(Contacts[i], 78, y + 3, 130, 24, 18, Ink);
-                Label("今天", 220, y + 10, 38, 22, 11, Muted);
-                Label(preview.Substring(0, Mathf.Min(10, preview.Length)) + "…", 78, y + 29, 170, 22, 13, Muted);
-                if ((i == 0 && bossUnread) || (i == ShadowLessonContact && shadowLessonUnread))
-                    Panel(62, y + 6, 8, 8, new Color32(240, 65, 65, 255));
+                if (contact == ShadowLessonContact && !shadowLessonReceived) continue;
+                var row = (RectTransform)layout.Button(Contacts[contact]).transform;
+                slots.Add(row.anchoredPosition.y);
             }
+            slots.Sort((a, b) => b.CompareTo(a));
+
+            int index = 0, unread = 0;
+            foreach (int contact in conversationOrder)
+            {
+                if (contact == ShadowLessonContact && !shadowLessonReceived) continue;
+                string name = Contacts[contact];
+                var row = (RectTransform)layout.Button(name).transform;
+                row.anchoredPosition = new Vector2(row.anchoredPosition.x, slots[index++]);
+                string preview = contact == 0 && endingReceived ? EndingMessage :
+                    replies[contact] < 0 ? Messages[contact] : FollowUps[contact];
+                row.Find("内容").GetComponent<Text>().text = preview.Length > 13 ? preview.Substring(0, 13) + "…" : preview;
+                bool isUnread = IsChatUnread(contact);
+                if (isUnread) unread++;
+                row.Find("未读点").gameObject.SetActive(isUnread);
+                layout.Bind(name, () => ShowConversation(contact));
+            }
+            string readStatus = unread > 0 ? $"{unread} 条未读" : "全部已读";
+            layout.Text("收件摘要").text = $"{slots.Count} 个会话  ·  {readStatus}";
         }
 
         void ShowConversation(int contact)
         {
-            if (contact == ShadowLessonContact && !shadowLessonReceived) return;
+            if (contact < 0 || contact >= Contacts.Length || (contact == ShadowLessonContact && !shadowLessonReceived)) return;
             if (contact == ShadowLessonContact) shadowLessonUnread = false;
             if (contact == 0)
             {
                 bossUnread = false;
                 pendingIntroNotice = false;
             }
-            BeginPage(Contacts[contact], ShowChatList);
-            bool awaitingEndingReply = contact == 0 && endingReceived && !endingAccepted;
-            var viewport = Rect(page, "Chat Viewport", 8, 98, Width - 16,
-                replies[contact] >= 0 && !awaitingEndingReply ? 350 : 270);
-            AddPanel(viewport, new Color32(237, 237, 237, 255), true, 12);
-            viewport.gameObject.AddComponent<RectMask2D>();
-            var content = Rect(viewport, "Chat Content", 0, 0, Width - 16, 0);
-            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
-            scroll.viewport = viewport;
-            scroll.content = content;
-            scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 20f;
-            var date = Label("今天", 10, 4, ContentWidth, 25, 12,
-                new Color32(135, 135, 135, 255), TextAnchor.MiddleCenter);
-            date.rectTransform.SetParent(content, false);
-            var firstMessage = ChatBubble(content, Messages[contact], 39, true, Contacts[contact]);
-            float nextY = 39 + firstMessage.rectTransform.rect.height + 16 + 12;
-            if (replies[contact] >= 0)
+
+            int visit = ++chatVisit;
+            bool ending = contact == 0 && endingReceived;
+            bool answered = replies[contact] >= 0;
+            string key = ending ? "boss" : ChatStates[contact] + (answered ? "Reply" : "");
+            var layout = OpenDesignedState(SunShiftPhoneApp.Chat, key, ShowChatList);
+            var first = layout.Text("对方发来的文字");
+            first.maxVisibleCharacters = int.MaxValue;
+            first.text = ending ? EndingMessage : Messages[contact];
+
+            if (ending)
             {
-                var reply = ChatBubble(content, Replies[contact], nextY, false, "");
-                nextY += reply.rectTransform.rect.height + 16 + 12;
-                var followUp = ChatBubble(content, FollowUps[contact], nextY, true, Contacts[contact]);
-                nextY += followUp.rectTransform.rect.height + 16 + 12;
-                if (!followUpShown[contact])
+                layout.Text("我发出的文字").text = Replies[contact];
+                var enter = layout.Button("进入核心区");
+                layout.Bind("进入核心区", () =>
                 {
-                    PromoteConversation(contact);
-                    followUpShown[contact] = true;
-                    StartCoroutine(RevealChatMessage(followUp, () =>
+                    if (endingAccepted || visit != chatVisit) return;
+                    if (!ShowDemoCompletion()) return;
+                    endingAccepted = true;
+                    enter.interactable = false;
+                });
+                enter.interactable = !endingAccepted && endingShown;
+                if (!endingShown)
+                {
+                    endingShown = true;
+                    StartCoroutine(RevealChatMessage(first, visit, () =>
                     {
-                        if (contact != 0) return;
-                        pendingOrderNotice = HasAvailableOrder;
-                        orderNoticeNotBefore = Time.unscaledTime;
-                        showOrderOverChat = true;
+                        if (visit == chatVisit && enter != null) enter.interactable = !endingAccepted;
                     }));
                 }
+                return;
             }
-            else
+
+            if (!answered)
             {
+                layout.Text("预设回复").text = Replies[contact];
+                var send = layout.Button("点此发送预设回复");
+                layout.Bind("点此发送预设回复", () =>
+                {
+                    if (!send.interactable || visit != chatVisit || replies[contact] >= 0) return;
+                    replies[contact] = contact;
+                    ShowConversation(contact);
+                });
+                send.interactable = firstMessageShown[contact];
                 if (!firstMessageShown[contact])
                 {
                     firstMessageShown[contact] = true;
-                    RectTransform conversationPage = page;
-                    StartCoroutine(RevealChatMessage(firstMessage, () =>
+                    StartCoroutine(RevealChatMessage(first, visit, () =>
                     {
-                        if (page == conversationPage && page != null)
-                            ShowChatReply(contact);
+                        if (visit == chatVisit && send != null) send.interactable = true;
                     }));
                 }
-                else ShowChatReply(contact);
+                return;
             }
-            if (contact == 0 && endingReceived)
+
+            layout.Text("我发出的文字").text = Replies[contact];
+            var followUp = layout.Text("对方发来的文字", 1);
+            followUp.text = FollowUps[contact];
+            followUp.maxVisibleCharacters = int.MaxValue;
+            if (followUpShown[contact]) return;
+            followUpShown[contact] = true;
+            PromoteConversation(contact);
+            StartCoroutine(RevealChatMessage(followUp, visit, () =>
             {
-                var ending = ChatBubble(content, EndingMessage, nextY, true, Contacts[0]);
-                nextY += ending.rectTransform.rect.height + 28;
-                if (endingAccepted)
-                {
-                    var response = ChatBubble(content, "[进入核心区]", nextY, false, "");
-                    nextY += response.rectTransform.rect.height + 28;
-                }
-                else if (!endingShown)
-                {
-                    endingShown = true;
-                    RectTransform endingPage = page;
-                    StartCoroutine(RevealChatMessage(ending, () =>
-                    {
-                        if (page == endingPage && page != null) ShowEndingReply();
-                    }));
-                }
-                else ShowEndingReply();
-            }
-            content.sizeDelta = new Vector2(Width - 16, nextY);
-            scroll.verticalNormalizedPosition = contact == 0 && endingReceived ? 0f : 1f;
+                if (contact != 0 || endingReceived) return;
+                pendingOrderNotice = HasAvailableOrder;
+                orderNoticeNotBefore = Time.unscaledTime;
+                showOrderOverChat = true;
+            }));
         }
 
         void ReceiveEndingMessage()
@@ -1215,46 +1249,68 @@ namespace SunShift
             ShowAppNotification("林老板发来一条绿信信息", SunShiftPhoneApp.Chat, 0);
         }
 
-        void ShowEndingReply()
-        {
-            Control("[进入核心区]", Inset, 383, ContentWidth, 57, () =>
-            {
-                if (endingAccepted) return;
-                endingAccepted = true;
-                ShowConversation(0);
-                ShowDemoCompletion();
-            }, true);
-        }
+        bool ownsDemoPopup;
+        Button demoConfirm;
+        RectTransform demoBackdrop;
 
-        void ShowDemoCompletion()
+        bool ShowDemoCompletion()
         {
-            if (demoPopup != null) return;
+            if (demoPopup != null) return true;
+            var canvas = phone.GetComponentInParent<Canvas>().rootCanvas;
+            demoPopup = canvas.transform.Find("DemoEnding") as RectTransform;
+            ownsDemoPopup = demoPopup == null;
+            if (ownsDemoPopup)
+            {
+                var prefab = Resources.Load<GameObject>("SunShift/PhoneArt/DemoEnding");
+                if (prefab == null)
+                {
+                    Debug.LogError("找不到终章回执预制体 DemoEnding。", this);
+                    return false;
+                }
+                demoPopup = (RectTransform)Instantiate(prefab, canvas.transform, false).transform;
+            }
+            demoConfirm = Array.Find(demoPopup.GetComponentsInChildren<Button>(true), b => b.name == "确定");
+            if (demoConfirm == null)
+            {
+                Debug.LogError("终章回执缺少「确定」按钮。", demoPopup);
+                if (ownsDemoPopup) Destroy(demoPopup.gameObject);
+                demoPopup = null;
+                return false;
+            }
             demoPreviousTimeScale = Time.timeScale;
             demoPreviousCapture = SunShiftControls.Capturing;
             Time.timeScale = 0f;
             SunShiftControls.Capturing = true;
-            var canvas = phone.GetComponentInParent<Canvas>().rootCanvas;
-            demoPopup = Rect(canvas.transform, "Demo Complete Dialog", 0, 0, 0, 0);
-            demoPopup.anchorMin = Vector2.zero;
-            demoPopup.anchorMax = Vector2.one;
-            demoPopup.pivot = Vector2.one * .5f;
-            demoPopup.offsetMin = demoPopup.offsetMax = Vector2.zero;
-            AddPanel(demoPopup, new Color(0f, 0f, 0f, .65f), true, 0);
-            var card = Rect(demoPopup, "Completion Card", 0, 0, 420, 210);
-            card.anchorMin = card.anchorMax = card.pivot = Vector2.one * .5f;
-            card.anchoredPosition = Vector2.zero;
-            AddPanel(card, Paper, true, 15);
-            var message = Label("感谢游玩，请期待正式版", 24, 35, 372, 80, 24, Ink, TextAnchor.MiddleCenter);
-            message.rectTransform.SetParent(card, false);
-            var buttonRect = Rect(card, "Confirm Completion", 150, 137, 120, 44);
-            var background = AddPanel(buttonRect, Accent, true, 9);
-            var button = buttonRect.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            button.onClick.AddListener(ReturnToMainMenuAfterDemo);
-            var confirm = Label("确定", 0, 0, 120, 44, 18, Color.white, TextAnchor.MiddleCenter);
-            confirm.rectTransform.SetParent(buttonRect, false);
+            demoBackdrop = Rect(canvas.transform, "终章背景", 0, 0, 0, 0);
+            demoBackdrop.anchorMin = Vector2.zero;
+            demoBackdrop.anchorMax = Vector2.one;
+            demoBackdrop.offsetMin = demoBackdrop.offsetMax = Vector2.zero;
+            var background = demoBackdrop.gameObject.AddComponent<Image>();
+            background.color = new Color32(64, 76, 64, 255);
+            background.raycastTarget = true;
+            demoPopup.SetAsLastSibling();
+            demoPopup.gameObject.SetActive(true);
+            FitDemoCompletion();
+            demoConfirm.navigation = new Navigation { mode = Navigation.Mode.None };
+            demoConfirm.onClick.AddListener(ReturnToMainMenuAfterDemo);
             var events = UnityEngine.EventSystems.EventSystem.current;
-            if (events != null) events.SetSelectedGameObject(button.gameObject);
+            if (events != null) events.SetSelectedGameObject(demoConfirm.gameObject);
+            return true;
+        }
+
+        void OnRectTransformDimensionsChange()
+        {
+            if (demoPopup != null) FitDemoCompletion();
+        }
+
+        void FitDemoCompletion()
+        {
+            var size = ((RectTransform)demoPopup.parent).rect.size;
+            var design = new Vector2(1920, 1080);
+            demoPopup.anchorMin = demoPopup.anchorMax = demoPopup.pivot = Vector2.one * .5f;
+            demoPopup.anchoredPosition = Vector2.zero;
+            demoPopup.sizeDelta = design;
+            demoPopup.localScale = Vector3.one * Mathf.Min(size.x / design.x, size.y / design.y);
         }
 
         void ReturnToMainMenuAfterDemo()
@@ -1280,51 +1336,31 @@ namespace SunShift
         void CloseDemoCompletion()
         {
             if (demoPopup == null) return;
+            if (demoConfirm != null) demoConfirm.onClick.RemoveListener(ReturnToMainMenuAfterDemo);
+            demoConfirm = null;
             demoPopup.gameObject.SetActive(false);
-            Destroy(demoPopup.gameObject);
+            if (ownsDemoPopup) Destroy(demoPopup.gameObject);
             demoPopup = null;
+            if (demoBackdrop != null)
+            {
+                demoBackdrop.gameObject.SetActive(false);
+                Destroy(demoBackdrop.gameObject);
+                demoBackdrop = null;
+            }
             Time.timeScale = demoPreviousTimeScale;
             SunShiftControls.Capturing = demoPreviousCapture;
             SunShiftControls.SuppressFrame();
         }
 
-        Text ChatBubble(RectTransform content, string message, float y, bool incoming, string sender)
-        {
-            float x = incoming ? 45 : 47;
-            var text = Label(message, x + 11, y + 8, 188, 1, 16,
-                new Color32(35, 35, 35, 255), TextAnchor.UpperLeft);
-            text.rectTransform.SetParent(content, false);
-            text.enableWordWrapping = true;
-            float textHeight = Mathf.Max(20f, Mathf.Ceil(text.GetPreferredValues(message, 188, Mathf.Infinity).y));
-            text.rectTransform.sizeDelta = new Vector2(188, textHeight);
-            AddPanel(Rect(content, "Chat Bubble", x, y, 210, textHeight + 16),
-                incoming ? Color.white : new Color32(149, 236, 105, 255), false, 12);
-            text.transform.SetAsLastSibling();
-            if (incoming)
-            {
-                AddPanel(Rect(content, "Avatar", 7, y + 2, 30, 30), new Color32(99, 145, 143, 255), false, 12);
-                var avatar = Label(sender.Substring(0, 1), 7, y + 2, 30, 30, 18, Color.white, TextAnchor.MiddleCenter);
-                avatar.rectTransform.SetParent(content, false);
-            }
-            return text;
-        }
-
-        void ShowChatReply(int contact)
-        {
-            Control(Replies[contact], Inset, 383, ContentWidth, 57, () =>
-            {
-                replies[contact] = contact;
-                ShowConversation(contact);
-            }, true);
-        }
-
-        IEnumerator RevealChatMessage(Text message, Action completed)
+        IEnumerator RevealChatMessage(Text message, int visit, Action completed)
         {
             message.ForceMeshUpdate();
             int characterCount = message.textInfo.characterCount;
             message.maxVisibleCharacters = 0;
             float elapsed = 0f;
-            while (message != null && message.maxVisibleCharacters < characterCount)
+            // Authored text survives page changes. An old reveal must never overwrite a reopened conversation.
+            while (message != null && message.isActiveAndEnabled && visit == chatVisit &&
+                   message.maxVisibleCharacters < characterCount)
             {
                 if (!SunShiftPauseMenu.IsPaused && !SunShiftCaughtUI.IsCaught && !SunShiftSceneTransition.IsRunning)
                 {
@@ -1390,17 +1426,30 @@ namespace SunShift
 
         void ShowCamera()
         {
-            BeginPage("游戏场景取景");
+            string state = photos.Count == 0 ? "camera" : photos.Count == 1 ? "captured" : "captured2";
+            var layout = OpenDesignedState(SunShiftPhoneApp.Camera, state);
             viewfinder = new RenderTexture(512, 384, 24) { name = "Phone Viewfinder" };
-            Preview(viewfinder, 122);
-            cameraStatus = Label("", Inset, 315, ContentWidth, 30, 15, Muted, TextAnchor.MiddleCenter);
-            Control("拍照", Inset, 350, ContentWidth, 46, TakePhoto, true);
-            Control("查看相册", Inset, 408, ContentWidth, 38, () => OpenApp((int)SunShiftPhoneApp.Photos));
+            DisplayGamePhoto(layout.Picture("本局街景照片"), viewfinder);
+            cameraStatus = layout.Text(photos.Count == 0 ? "取景器标题" : "保存反馈");
+            cameraStatus.text = CameraCaption();
+            layout.Bind("拍照", TakePhoto);
+            layout.Bind("查看相册", () => OpenApp((int)SunShiftPhoneApp.Photos));
             nextPreview = 0;
+        }
+
+        string CameraCaption() =>
+            photos.Count == 0 ? "游戏场景取景" : $"已保存 · 本局相册 {photos.Count}/{MaxPhotos}";
+
+        static void DisplayGamePhoto(RawImage picture, Texture texture)
+        {
+            // The viewfinder and the saved image share the same full 4:3 capture.
+            picture.uvRect = new Rect(0, 0, 1, 1);
+            picture.texture = texture;
         }
 
         void RefreshViewfinder()
         {
+            if (viewfinder == null) return;
             var source = Camera.main;
             if (source == null)
             {
@@ -1431,11 +1480,13 @@ namespace SunShift
                 cameraStatus.text = "当前渲染管线无法取景";
                 return;
             }
+            if (!hasPreview) cameraStatus.text = CameraCaption();
             hasPreview = true;
         }
 
         void TakePhoto()
         {
+            RefreshViewfinder();
             if (!hasPreview) return;
             var previous = RenderTexture.active;
             var photo = new Texture2D(viewfinder.width, viewfinder.height, TextureFormat.RGB24, false);
@@ -1444,6 +1495,11 @@ namespace SunShift
                 RenderTexture.active = viewfinder;
                 photo.ReadPixels(new Rect(0, 0, viewfinder.width, viewfinder.height), 0, 0);
                 photo.Apply(false, true);
+            }
+            catch
+            {
+                Destroy(photo);
+                throw;
             }
             finally
             {
@@ -1455,22 +1511,26 @@ namespace SunShift
                 photos.RemoveAt(0);
             }
             photos.Add(photo);
-            cameraStatus.text = $"已保存  ·  本局相册 {photos.Count}/{MaxPhotos}";
+            if (photos.Count <= 2) ShowCamera();
+            else cameraStatus.text = CameraCaption();
         }
 
         void ShowPhotos(int index)
         {
-            BeginPage("本局照片");
             if (photos.Count == 0)
             {
-                Label("相册是空的", Inset, 158, ContentWidth, 45, 21, Ink, TextAnchor.MiddleCenter);
-                Control("打开相机", Inset, 220, ContentWidth, 44, () => OpenApp((int)SunShiftPhoneApp.Camera), true);
+                var empty = OpenDesignedState(SunShiftPhoneApp.Photos, "albumEmpty");
+                empty.Bind("打开相机", () => OpenApp((int)SunShiftPhoneApp.Camera));
                 return;
             }
-            Preview(photos[index], 122);
-            Label($"{index + 1} / {photos.Count}", Inset, 315, ContentWidth, 30, 15, Muted, TextAnchor.MiddleCenter);
-            Control("上一张", Inset, 355, 116, 44, () => ShowPhotos(index - 1)).interactable = index > 0;
-            Control("下一张", 146, 355, 116, 44, () => ShowPhotos(index + 1)).interactable = index < photos.Count - 1;
+            index = Mathf.Clamp(index, 0, photos.Count - 1);
+            string state = photos.Count == 1 ? "albumOnly" : index == 0 ? "albumPhoto"
+                : index == photos.Count - 1 ? "albumLast" : "albumMiddle";
+            var layout = OpenDesignedState(SunShiftPhoneApp.Photos, state);
+            DisplayGamePhoto(layout.Picture("本局街景照片"), photos[index]);
+            layout.Text("照片序号").text = $"{index + 1} / {photos.Count}";
+            if (index > 0) layout.Bind("上一张", () => ShowPhotos(index - 1));
+            if (index + 1 < photos.Count) layout.Bind("下一张", () => ShowPhotos(index + 1));
         }
 
         void EnterPage(Action previousPage = null, RectTransform existingPage = null)
@@ -1593,14 +1653,6 @@ namespace SunShift
             Label(detail, 31, y + 32, 200, 19, 13, Muted);
             Label("〉", 232, y, 22, 60, 23, Muted, TextAnchor.MiddleCenter);
             button.gameObject.name = title;
-        }
-
-        void Preview(Texture texture, float y)
-        {
-            var rect = Rect(page, "Preview", Inset, y, ContentWidth, ContentWidth * .75f);
-            var image = rect.gameObject.AddComponent<RawImage>();
-            image.texture = texture;
-            image.raycastTarget = false;
         }
 
         Button Control(string content, float x, float y, float width, float height, Action click, bool primary = false)
