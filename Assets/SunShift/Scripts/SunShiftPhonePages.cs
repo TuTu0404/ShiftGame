@@ -116,7 +116,7 @@ namespace SunShift
         void UpdateOrderFields(SunShiftPhonePageView.OrderFields o)
         {
             bool waiting = OrderWaitingForMap;
-            var task = waiting ? null : ActiveDelivery;
+            var task = waiting || (!IntroductionOrderReady && deliveryStage == 0) ? null : ActiveDelivery;
             o.state.text = task == null ? "待派单" : DeliveryState;
             o.number.text = task == null ? "—" : $"订单 #{taskIndex + 1:00}";
             o.title.text = task == null ? "暂无订单" : task.title;
@@ -143,6 +143,7 @@ namespace SunShift
             {
                 if (!HasAvailableOrder) return;
                 deliveryStage = 1;
+                SaveProgress();
                 UpdateDeliveryMarkers();
                 ShowDelivery();
                 ShowNotification("已接单，请前往取餐点");

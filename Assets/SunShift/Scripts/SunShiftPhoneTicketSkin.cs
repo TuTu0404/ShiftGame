@@ -243,7 +243,7 @@ namespace SunShift
                 shiftPeriod = period;
                 shiftCaption.text = period == 0 ? "晨间配送时段" : period == 1 ? "午间配送时段" : period == 2 ? "午后配送时段" : "夜间配送时段";
             }
-            var task = WaitingForMapUnlock && deliveryStage == 0 ? null : ActiveDelivery;
+            var task = (WaitingForMapUnlock || !IntroductionOrderReady) && deliveryStage == 0 ? null : ActiveDelivery;
             if (task == summaryTask && deliveryStage == summaryStage) return;
             summaryStage = deliveryStage;
             summaryTask = task;

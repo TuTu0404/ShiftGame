@@ -119,10 +119,25 @@ namespace SunShift
             { float d=(Waypoint(i)-transform.position).sqrMagnitude; if(d<best){best=d;nearest=i;} }
             return nearest;
         }
+        [Header("发现玩家音效")]
+        public AudioClip discoveryClip;
+        [Range(0f,1f)] public float discoveryVolume = 1f;
+        double nextDiscoveryAudioTime;
         public void Notice(RatThreatTarget rat)
         {
             if(!ready || target!=null || rat==null || !rat.CanBeSeenBy(transform.position,rat.detectionRadius)) return;
             target=rat;
+            if(Time.realtimeSinceStartupAsDouble>=nextDiscoveryAudioTime && discoveryClip!=null)
+            {
+                nextDiscoveryAudioTime=Time.realtimeSinceStartupAsDouble+30d*60d;
+                var source=GetComponent<AudioSource>();
+                if(source==null) source=gameObject.AddComponent<AudioSource>();
+                source.playOnAwake=false;
+                source.spatialBlend=1f;
+                source.rolloffMode=AudioRolloffMode.Linear;
+                source.minDistance=3f; source.maxDistance=30f;
+                source.PlayOneShot(discoveryClip,discoveryVolume);
+            }
             ShowNotice("!",new Color(1f,.25f,.12f));
             waitingToReturn=false;
             agent.speed=Mathf.Max(0f,chaseSpeed);

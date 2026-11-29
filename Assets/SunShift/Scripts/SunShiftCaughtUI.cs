@@ -35,6 +35,12 @@ namespace SunShift
             var phone = FindObjectOfType<SunShiftPhoneApps>();
             bool hasSave = phone != null && phone.HasCheckpoint;
             overlay = new GameObject("CaughtPopup", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            var failureAudio = overlay.AddComponent<AudioSource>();
+            failureAudio.playOnAwake = false;
+            failureAudio.spatialBlend = 0f;
+            failureAudio.ignoreListenerPause = true;
+            var failureClip = Resources.Load<AudioClip>("SunShift/Audio/01_失败低沉下坠");
+            if (failureClip != null) failureAudio.PlayOneShot(failureClip);
             var canvas = overlay.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 32000;

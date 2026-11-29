@@ -14,4 +14,7 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/SunShift/Scenes/SunShiftCityWhitebox.unity
     guid: 3d3bc4161f0797e448c5df19912ab7bf
+  - enabled: 1
+    path: Assets/SunShift/Scenes/SunShiftCityWhitebox 2_1_Street.unity
+    guid: 0a89b8244b3279144814e3a09b018d30
   m_configObjects: {}

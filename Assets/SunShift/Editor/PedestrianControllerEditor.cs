@@ -30,6 +30,8 @@ namespace SunShift.Editor
             ChineseInspector.Section("索敌缓冲");
             ChineseInspector.Field(serializedObject,"returnDelay","脱战后等待（秒）","玩家进入阴影后原地等待，再以巡逻速度返回最近的可达路径点；没有可达路线时返回出生位置。");
             ChineseInspector.Section("头顶提示");
+            ChineseInspector.Field(serializedObject,"discoveryClip","发现玩家音效","每个敌人播放后冷却30分钟（真实时间，暂停也计时），冷却结束后下次发现玩家可再次播放。重新进入场景会重置冷却。拖入 AudioClip 可替换，留空不播放。");
+            ChineseInspector.Field(serializedObject,"discoveryVolume","发现音效音量","0 为静音，1 为原始音量。");
             ChineseInspector.Field(serializedObject,"noticeSize","符号大小","头顶感叹号和问号的字体大小。");
             ChineseInspector.Field(serializedObject,"noticeDuration","提示持续时间（秒）","发现玩家显示感叹号，丢失目标显示问号；再次切换时重新计时，0 为关闭。");
             ChineseInspector.Field(serializedObject,"noticeHeight","头顶间距（米）","提示相对角色模型顶部的高度。");
