@@ -15,6 +15,10 @@ namespace SunShift
         public LayerMask groundMask;
         [Tooltip("遮挡太阳的物体所在层。需有 Collider，渲染器需开启投影。")]
         public LayerMask shadowMask;
+        public const string TreeShadowLayer = "SunShiftTreeShadow";
+        static int? treeShadowMask;
+        // Leaf cutouts take part in sunlight queries only. The non-convex mesh cannot be a trigger.
+        public static int TreeShadowMask => treeShadowMask ??= LayerMask.GetMask(TreeShadowLayer);
         public Transform actor;
         public Light sunlight;
         public Camera view;
@@ -189,17 +193,20 @@ namespace SunShift
             if(count==shadowHits.Length){hits=Physics.RaycastAll(ray,200,shadowMask,QueryTriggerInteraction.Collide);count=hits.Length;}
             for(int i=0;i<count;i++)
             {
-                var r=hits[i].collider.GetComponent<Renderer>();
+                var collider = hits[i].collider;
+                var r = (TreeShadowMask & (1 << collider.gameObject.layer)) != 0
+                    ? collider.GetComponentInParent<Renderer>()
+                    : collider.GetComponent<Renderer>();
                 if(r!=null && r.enabled && r.shadowCastingMode!=ShadowCastingMode.Off)return true;
             }
             return false;
         }
         public bool HasSolidObstacle(Vector3 bodyCenter,float radius)
-            => Physics.CheckSphere(bodyCenter,radius,shadowMask,QueryTriggerInteraction.Ignore);
+            => Physics.CheckSphere(bodyCenter,radius,shadowMask.value & ~TreeShadowMask,QueryTriggerInteraction.Ignore);
         public bool HasSightObstacle(Vector3 start,Vector3 end)
             => HasSightObstacle(start,end,out _);
         public bool HasSightObstacle(Vector3 start,Vector3 end,out RaycastHit hit)
-            => Physics.Linecast(start,end,out hit,shadowMask,QueryTriggerInteraction.Ignore);
+            => Physics.Linecast(start,end,out hit,shadowMask.value & ~TreeShadowMask,QueryTriggerInteraction.Ignore);
         public bool PointInShadow(Vector3 p) => TryGround(p,out var hit) && IsInSunShadow(hit.point);
         public bool IsSupported(Vector3 p)
         {

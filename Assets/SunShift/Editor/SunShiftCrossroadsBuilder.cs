@@ -50,7 +50,7 @@ namespace SunShift.Editor
             float streetTop = 0f;
             RaycastHit hit;
             if (Physics.Raycast(new Vector3(centre.x, centre.y + 20f, centre.z + roadHalfZ + 5f), Vector3.down,
-                    out hit, 80f, ~0, QueryTriggerInteraction.Ignore))
+                    out hit, 80f, ~SunShiftPrototype.TreeShadowMask, QueryTriggerInteraction.Ignore))
                 streetTop = hit.point.y;
 
             var asphalt = Material("Road Asphalt", new Color(.23f, .24f, .25f), .08f, 0f);

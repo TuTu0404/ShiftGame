@@ -304,7 +304,7 @@ namespace SunShift
         {
             int count = Physics.OverlapBoxNonAlloc(
                 transform.position + Vector3.up * .9f, new Vector3(1.2f, .9f, 2.3f),
-                boundaryHits, transform.rotation, ~0, QueryTriggerInteraction.Collide);
+                boundaryHits, transform.rotation, ~SunShiftPrototype.TreeShadowMask, QueryTriggerInteraction.Collide);
             for (int i = 0; i < count; i++)
                 if (boundaryHits[i] != null && boundaryHits[i].GetComponentInParent<SunShiftBoundary>() != null)
                 { BeginVanish(); return; }
@@ -315,7 +315,7 @@ namespace SunShift
         {
             RaycastHit hit;
             Vector3 origin = transform.position + Vector3.up * 15f;
-            if (!Physics.Raycast(origin, Vector3.down, out hit, 40f, ~0, QueryTriggerInteraction.Ignore)) return;
+            if (!Physics.Raycast(origin, Vector3.down, out hit, 40f, ~SunShiftPrototype.TreeShadowMask, QueryTriggerInteraction.Ignore)) return;
             if (hit.collider.transform.IsChildOf(transform)) return;
             transform.position = new Vector3(transform.position.x, hit.point.y + groundHover, transform.position.z);
         }

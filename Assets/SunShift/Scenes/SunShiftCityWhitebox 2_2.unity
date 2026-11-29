@@ -66255,7 +66255,7 @@ MonoBehaviour:
     m_Bits: 256
   shadowMask:
     serializedVersion: 2
-    m_Bits: 512
+    m_Bits: 1536
   actor: {fileID: 1366354717}
   sunlight: {fileID: 2137906229}
   view: {fileID: 1347001426}

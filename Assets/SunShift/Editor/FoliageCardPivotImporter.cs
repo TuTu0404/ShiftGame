@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
+using SunShift.Editor;
 
 // 导入树模型时，把每张叶片卡片的中心与半边尺寸烘到 uv3（shader 里的 TEXCOORD2）。
 // SunShift/Stylized Foliage 的 billboard 与 Card Scale 都靠这份数据，
@@ -15,8 +16,17 @@ public class FoliageCardPivotImporter : AssetPostprocessor
         string path = assetPath.Replace('\\', '/');
         if (!path.StartsWith(TargetFolder)) return;
 
+        Mesh shadeMesh = null;
+        if (path == TreeShadeRegistration.ModelPath)
+        {
+            context.DependsOnArtifact(TreeShadeRegistration.ShadeMeshPath);
+            shadeMesh = AssetDatabase.LoadAssetAtPath<Mesh>(TreeShadeRegistration.ShadeMeshPath);
+        }
         foreach (MeshFilter mf in model.GetComponentsInChildren<MeshFilter>(true))
+        {
             Bake(mf.sharedMesh);
+            if (shadeMesh != null) TreeShadeRegistration.AddToTree(mf, shadeMesh, false);
+        }
 
         foreach (SkinnedMeshRenderer smr in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             Bake(smr.sharedMesh);

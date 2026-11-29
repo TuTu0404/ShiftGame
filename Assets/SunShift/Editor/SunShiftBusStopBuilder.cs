@@ -48,7 +48,7 @@ namespace SunShift.Editor
             float groundY = origin.y;
             RaycastHit hit;
             if (Physics.Raycast(new Vector3(origin.x, origin.y + 40f, origin.z), Vector3.down, out hit, 160f,
-                    ~0, QueryTriggerInteraction.Ignore))
+                    ~SunShiftPrototype.TreeShadowMask, QueryTriggerInteraction.Ignore))
                 groundY = hit.point.y;
 
             root.transform.SetPositionAndRotation(new Vector3(origin.x, groundY, origin.z),

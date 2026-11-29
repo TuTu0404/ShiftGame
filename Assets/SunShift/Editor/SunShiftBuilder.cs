@@ -23,7 +23,7 @@ namespace SunShift.Editor
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var systems=Group("00_GAMEPLAY");var ground=Group("01_STREETS_AND_PLAZA");var blocks=Group("02_CITY_BLOCKS");var anchors=Group("03_SPAWN");var player=Group("04_PLAYER");var lights=Group("05_LIGHTING_AND_CAMERA");
             ShadowSceneRegistration.EnsureLayers();
-            var game=systems.gameObject.AddComponent<SunShiftPrototype>();game.groundMask=LayerMask.GetMask(ShadowSceneRegistration.GroundLayer);game.shadowMask=LayerMask.GetMask(ShadowSceneRegistration.ShadowLayer);
+            var game=systems.gameObject.AddComponent<SunShiftPrototype>();game.groundMask=LayerMask.GetMask(ShadowSceneRegistration.GroundLayer);game.shadowMask=LayerMask.GetMask(ShadowSceneRegistration.ShadowLayer,SunShiftPrototype.TreeShadowLayer);
             var baseFloor=Box("Street_Ground_76x60m",ground,new Vector3(0,-.3f,0),new Vector3(76,.6f,60),checker,false);baseFloor.layer=LayerMask.NameToLayer(ShadowSceneRegistration.GroundLayer);
             var plaza=Box("Central_Plaza_12x10m",ground,new Vector3(0,.015f,0),new Vector3(12,.03f,10),grey,false);plaza.layer=LayerMask.NameToLayer(ShadowSceneRegistration.GroundLayer);
             // 8 urban blocks. Gaps between their ground slabs are streets, with no decorative road meshes.
