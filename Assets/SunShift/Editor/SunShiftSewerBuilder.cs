@@ -46,7 +46,7 @@ namespace SunShift.Editor
             float groundY = origin.y;
             RaycastHit hit;
             if (Physics.Raycast(new Vector3(origin.x, origin.y + 30f, origin.z), Vector3.down, out hit, 120f,
-                    ~0, QueryTriggerInteraction.Ignore))
+                    ~SunShiftPrototype.TreeShadowMask, QueryTriggerInteraction.Ignore))
                 groundY = hit.point.y;
             // The placeholder capsule collider is not part of the authored walk/shadow lists, so it is
             // dropped rather than left standing waist high over the new cover.

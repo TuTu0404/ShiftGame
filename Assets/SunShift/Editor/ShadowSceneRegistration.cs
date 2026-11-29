@@ -13,7 +13,7 @@ namespace SunShift.Editor
         {
             var tags=new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
             var layers=tags.FindProperty("layers");
-            foreach(var name in new[]{GroundLayer,ShadowLayer})
+            foreach(var name in new[]{GroundLayer,ShadowLayer,SunShiftPrototype.TreeShadowLayer})
             {
                 if(LayerMask.NameToLayer(name)>=0)continue;
                 bool assigned=false;
@@ -35,7 +35,8 @@ namespace SunShift.Editor
                 .Distinct().ToArray();
             foreach(var c in floors){Undo.RecordObject(c.gameObject,"设置地面层");c.gameObject.layer=ground;PrefabUtility.RecordPrefabInstancePropertyModifications(c.gameObject);EditorUtility.SetDirty(c.gameObject);}
             foreach(var c in casters){Undo.RecordObject(c.gameObject,"设置遮光层");c.gameObject.layer=shadow;PrefabUtility.RecordPrefabInstancePropertyModifications(c.gameObject);EditorUtility.SetDirty(c.gameObject);}
-            city.groundMask=1<<ground;city.shadowMask=1<<shadow;EditorUtility.SetDirty(city);
+            city.groundMask=1<<ground;city.shadowMask=(1<<shadow)|SunShiftPrototype.TreeShadowMask;EditorUtility.SetDirty(city);
+            TreeShadeRegistration.ConfigureSceneTrees(city);
             EditorSceneManager.MarkSceneDirty(city.gameObject.scene);Physics.SyncTransforms();
             Debug.Log($"LAYERS: {city.gameObject.scene.name}, grounds={floors.Length}, casters={casters.Length}");
         }

@@ -6,9 +6,8 @@ namespace SunShift.Editor
     [CustomEditor(typeof(SunShiftPhoneApps))]
     public sealed class SunShiftPhoneAppsEditor : UnityEditor.Editor
     {
-        static readonly string[] PageNames = { "桌面", "订单", "地图", "商城" };
-        static readonly SunShiftPhoneApp?[] Pages =
-            { null, SunShiftPhoneApp.Food, SunShiftPhoneApp.Browser, SunShiftPhoneApp.Store };
+        static readonly string[] PageNames =
+            { "桌面", "时钟", "设置", "天气", "绿信", "地图", "相机", "订单", "相册", "健身", "卫星电话", "商城" };
 
         public override void OnInspectorGUI()
         {
@@ -16,17 +15,26 @@ namespace SunShift.Editor
             if (!EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 EditorGUILayout.LabelField("Canvas 页面预览", EditorStyles.boldLabel);
-                if (apps.HasAuthoredTicketHome && apps.HasAuthoredTicketPages)
+                if (apps.HasAuthoredTicketHome)
                 {
-                    int current = System.Array.IndexOf(Pages, apps.TicketPagePreview);
-                    int chosen = GUILayout.Toolbar(Mathf.Max(0, current), PageNames);
-                    if (chosen != Mathf.Max(0, current))
+                    var preview = apps.TicketPagePreview;
+                    int current = preview.HasValue ? (int)preview.Value + 1 : 0;
+                    int chosen = EditorGUILayout.Popup("应用", current, PageNames);
+                    if (chosen != current)
                     {
-                        Undo.RegisterFullObjectHierarchyUndo(apps.gameObject, "切换手机预览页");
-                        apps.SetTicketPagePreview(Pages[chosen]);
-                        EditorUtility.SetDirty(apps);
-                        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(apps.gameObject.scene);
-                        SceneView.RepaintAll();
+                        preview = chosen == 0 ? (SunShiftPhoneApp?)null : (SunShiftPhoneApp)(chosen - 1);
+                        if (preview.HasValue && apps.FindTicketPage(preview.Value) == null)
+                            SunShiftPhonePagesBuilder.EnsurePages(apps);
+                        SetPreview(apps, preview);
+                    }
+                    var page = preview.HasValue ? apps.FindTicketPage(preview.Value) : null;
+                    if (page != null && page.TryGetComponent<SunShiftPhoneAppLayout>(out var layout) &&
+                        layout.states != null && layout.states.Length > 1)
+                    {
+                        int state = System.Array.FindIndex(layout.states, s => s.root != null && s.root.gameObject.activeSelf);
+                        int selected = EditorGUILayout.Popup("页面状态", Mathf.Max(0, state),
+                            System.Array.ConvertAll(layout.states, s => s.label));
+                        if (selected != state) SetPreview(apps, preview, layout.states[selected].key);
                     }
                 }
                 else if (GUILayout.Button("将手机界面保存到 Canvas"))
@@ -48,6 +56,15 @@ namespace SunShift.Editor
             using (new EditorGUI.DisabledScope(Application.isPlaying))
                 if (GUILayout.Button("添加一组取餐 / 送达 Box"))
                     AddTask((SunShiftPhoneApps)target);
+        }
+
+        static void SetPreview(SunShiftPhoneApps apps, SunShiftPhoneApp? app, string state = null)
+        {
+            Undo.RegisterFullObjectHierarchyUndo(apps.gameObject, "切换手机预览页");
+            apps.SetTicketStatePreview(app, state);
+            EditorUtility.SetDirty(apps);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(apps.gameObject.scene);
+            SceneView.RepaintAll();
         }
 
         public static void AddTask(SunShiftPhoneApps apps)

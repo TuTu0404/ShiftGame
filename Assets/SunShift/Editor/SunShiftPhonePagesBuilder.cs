@@ -6,17 +6,15 @@ namespace SunShift.Editor
 {
     public static class SunShiftPhonePagesBuilder
     {
-        static readonly SunShiftPhoneApp[] Apps =
-            { SunShiftPhoneApp.Food, SunShiftPhoneApp.Browser, SunShiftPhoneApp.Store };
-
         public static void EnsurePages(SunShiftPhoneApps apps)
         {
             if (apps == null || Application.isPlaying) return;
             var device = apps.GetComponent<SunShiftPhoneUI>().device;
             if (device == null) return;
 
-            foreach (var app in Apps)
+            for (int i = 0; i < SunShiftPhoneApps.LauncherLabels.Length; i++)
             {
+                var app = (SunShiftPhoneApp)i;
                 if (apps.FindTicketPage(app) != null) continue;
                 var path = "Assets/SunShift/Resources/" + SunShiftPhoneApps.TicketPageResource(app) + ".prefab";
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
