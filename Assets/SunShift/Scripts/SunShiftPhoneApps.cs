@@ -13,7 +13,7 @@ namespace SunShift
     [DisallowMultipleComponent]
     [RequireComponent(typeof(SunShiftPhoneUI))]
     [DefaultExecutionOrder(100)]
-    public sealed class SunShiftPhoneApps : MonoBehaviour
+    public sealed partial class SunShiftPhoneApps : MonoBehaviour
     {
         public static readonly string[] LauncherLabels =
             { "Clock", "Settings", "Weather", "WeChat", "Map", "Camera", "Meituan", "Photos", "Fitness", "Satellite", "Store" };
@@ -23,11 +23,11 @@ namespace SunShift
 
         static readonly Color32[] IconColors =
         {
-            new Color32(239, 124, 41, 255), new Color32(48, 127, 222, 255),
-            new Color32(40, 119, 224, 255), new Color32(19, 144, 84, 255),
-            new Color32(58, 88, 216, 255), new Color32(139, 77, 218, 255),
-            new Color32(240, 180, 25, 255), new Color32(177, 68, 133, 255),
-            new Color32(224, 89, 56, 255), new Color32(65, 134, 151, 255), new Color32(100, 82, 220, 255)
+            new Color32(255, 246, 227, 255), new Color32(243, 228, 199, 255),
+            new Color32(255, 227, 160, 255), new Color32(220, 226, 195, 255),
+            new Color32(220, 226, 195, 255), new Color32(243, 228, 199, 255),
+            new Color32(248, 191, 76, 255), new Color32(243, 228, 199, 255),
+            new Color32(255, 227, 160, 255), new Color32(220, 226, 195, 255), new Color32(255, 227, 160, 255)
         };
 
         const int ShadowLessonContact = 5;
@@ -353,21 +353,33 @@ namespace SunShift
 
         void ShowStore()
         {
-            BeginPage("钱包与应用");
-            Panel(Inset, 110, ContentWidth, 92, Card);
-            Label($"余额  ¥{Balance}", 30, 120, 220, 36, 25, Ink);
-            Label($"配送累计 ¥{DeliveryEarnings} · 完成 {CompletedOrders} 单", 30, 161, 220, 26, 14, Muted);
-            var products = new[] { SunShiftPhoneApp.Browser, SunShiftPhoneApp.Fitness, SunShiftPhoneApp.Weather, SunShiftPhoneApp.Satellite };
+            BeginTicketPage(storeArt, "应用商城");
+            TicketLabel("配送钱包", 77, 198, 210, 31, 16, TicketCream, true);
+            TicketLabel($"¥ {Balance}", 74, 222, 255, 66, 51, TicketCream, true);
+            TicketLabel($"累计收入 ¥{DeliveryEarnings}  ·  已完成 {CompletedOrders} 单", 77, 285, 297, 33, 14, TicketCream);
+            TicketLabel("给配送生活添点本事", 57, 351, 366, 48, 23, TicketInk, true);
+            var products = new[] { SunShiftPhoneApp.Fitness, SunShiftPhoneApp.Weather, SunShiftPhoneApp.Satellite };
             for (int i = 0; i < products.Length; i++)
             {
                 var app = products[i];
-                float y = 220 + i * 56;
-                string title = phone.labels[(int)app] != null ? phone.labels[(int)app].text : AppNames[(int)app];
-                Label(title, Inset, y, 115, 46, 18, Ink);
-                var button = Control(IsAppUnlocked(app) ? "已解锁" : $"解锁 ¥{UnlockPrice(app)}",
-                    137, y, 125, 46, () => { PurchaseApp(app); ShowStore(); }, !IsAppUnlocked(app));
-                button.interactable = !IsAppUnlocked(app);
+                int y = 415 + i * 118;
+                int price = UnlockPrice(app);
+                bool owned = IsAppUnlocked(app);
+                bool afford = Balance >= price;
+                TicketLabel(AppNames[(int)app], 158, y + 8, 146, 38, 20, TicketInk, true);
+                TicketLabel($"¥{price}", 158, y + 40, 79, 42, 26, TicketInk, true);
+                TicketLabel(owned ? "已拥有" : afford ? "可解锁" : "余额不足", 235, y + 43, 68, 39, 13, TicketOlive);
+                StorePriceTag(y + 30, owned, afford, () => { PurchaseApp(app); ShowStore(); });
             }
+            // The original three printed rows are skill cards. The map upgrade has its own wallet line.
+            int mapPrice = UnlockPrice(SunShiftPhoneApp.Browser);
+            TicketLabel("街区地图", 67, 783, 109, 48, 20, TicketInk, true);
+            TicketLabel($"¥{mapPrice}", 180, 783, 109, 48, 21, TicketInk, true);
+            StorePriceTag(788, mapUnlocked, Balance >= mapPrice, () =>
+            {
+                PurchaseApp(SunShiftPhoneApp.Browser);
+                ShowStore();
+            });
         }
         Text mapInfo;
         SunShiftMapGraphic cityMap;
@@ -516,7 +528,7 @@ namespace SunShift
 
         void OnGUI()
         {
-            if (SunShiftPauseMenu.IsPaused) return;
+            if (SunShiftPauseMenu.IsPaused || SunShiftCaughtUI.IsCaught) return;
             if (!Application.isPlaying || !showUnlockDebug || !(Application.isEditor || Debug.isDebugBuild)) return;
             var style = new GUIStyle(GUI.skin.button) { font = font != null ? font.sourceFontFile : null, fontSize = 16 };
             var title = new GUIStyle(GUI.skin.label) { font = font != null ? font.sourceFontFile : null, fontSize = 16 };
@@ -577,6 +589,11 @@ namespace SunShift
             for (int i = 0; i < Mathf.Min(phone.tiles.Length, AppNames.Length); i++)
             {
                 bool unlocked = IsAppUnlocked((SunShiftPhoneApp)i);
+                if (ticketBoard != null)
+                {
+                    ApplyTicketLock(i, unlocked);
+                    continue;
+                }
                 if (!phone.useScriptLayout)
                 {
                     if (authoredLockStates.TryGetValue(i, out bool previous) && previous == unlocked) continue;
@@ -737,7 +754,7 @@ namespace SunShift
                 item.root = Rect(phone.device, "Notification", 20, 45, 280, 65);
                 item.group = item.root.gameObject.AddComponent<CanvasGroup>();
                 item.group.blocksRaycasts = false;
-                var background = AddPanel(item.root, new Color32(35, 49, 70, 255), true, 12);
+                var background = AddPanel(item.root, Paper, true, 12);
                 item.button = item.root.gameObject.AddComponent<Button>();
                 item.button.targetGraphic = background;
                 item.button.onClick.AddListener(() => OpenNotification(item));
@@ -748,11 +765,11 @@ namespace SunShift
                 var icon = glyph.gameObject.AddComponent<SunShiftPhoneIcon>();
                 icon.SetApp(item.source);
                 icon.raycastTarget = false;
-                icon.color = item.source == SunShiftPhoneApp.Food ? new Color32(45, 36, 23, 255) : Color.white;
+                icon.color = TicketInk;
                 var text = Rect(item.root, "Message", 58, 5, 210, 55).gameObject.AddComponent<TextMeshProUGUI>();
                 text.font = font;
                 text.fontSize = 17;
-                text.color = Color.white;
+                text.color = Ink;
                 text.alignment = TextAlignmentOptions.Center;
                 text.raycastTarget = false;
                 text.text = item.message;
@@ -770,7 +787,11 @@ namespace SunShift
                 item.group.alpha = ease * exit;
                 item.button.interactable = IsAppUnlocked(item.source);
                 item.group.blocksRaycasts = item.button.interactable && ease > .9f && exit > .5f;
-                item.root.anchoredPosition = new Vector2(20, Mathf.Lerp(70, -45 - i * 40, ease) + (1f - exit) * 25);
+                // Keep app navigation reachable while a purchase or delivery receipt is showing.
+                float top = page == null ? 45f : phone.device.rect.height * .22f;
+                float restingY = -top - i * (item.root.rect.height + 4f);
+                float enterY = page == null ? 70f : restingY - 12f;
+                item.root.anchoredPosition = new Vector2(20, Mathf.Lerp(enterY, restingY, ease) + (1f - exit) * 12f);
             }
         }
 
@@ -798,45 +819,53 @@ namespace SunShift
 
         void ShowDelivery()
         {
-            BeginPage("配送任务");
+            BeginTicketPage(orderArt, "美团配送");
             RefreshFoodHomeBadge();
-            if (AllDeliveriesCompleted)
+            bool waiting = WaitingForMapUnlock && !AllDeliveriesCompleted && deliveryStage == 0;
+            var task = waiting ? null : ActiveDelivery;
+            string state = task == null ? "待派单" : DeliveryState;
+            string description = task != null ? "沿着街区的阴影，把外卖送到目的地。" :
+                waiting ? "在应用商城解锁地图后，将收到下一张订单。" : "有新订单时，这里会收到提醒。";
+            TicketLabel(state, 69, 190, 71, 36, 15, TicketCream, true, TextAnchor.MiddleCenter);
+            TicketLabel(task == null ? "—" : $"订单 #{taskIndex + 1:00}", 305, 190, 93, 36, 15, TicketMuted, true);
+            TicketLabel(task == null ? "暂无订单" : task.title, 77, 225, 315, 57, 35, TicketInk, true);
+            TicketLabel(description, 77, 266, 323, 46, 16, TicketMuted);
+            TicketLabel("本单配送报酬", 76, 318, 230, 41, 17, TicketInk, true);
+            TicketLabel(task == null ? "—" : $"¥ {task.reward}", 74, 345, 241, 83, 55, TicketInk, true);
+            TicketLabel("01  取餐点", 91, 469, 299, 39, 16, TicketOlive, true);
+            string pickup = task?.pickup != null ? task.pickup.name : "待派单";
+            TicketLabel(pickup == "取餐点 Box" ? "跟随街区里的取餐标记" : pickup, 91, 496, 305, 41, 19, TicketInk, true);
+            TicketLabel("02  送达点", 91, 555, 299, 39, 16, TicketOlive, true);
+            string destination = task?.destination != null ? task.destination.name : "待派单";
+            TicketLabel(destination == "送达点 Box" ? "跟随街区里的送达标记" : destination, 91, 582, 305, 43, 21, TicketInk, true);
+            string action = waiting ? "去商城解锁地图" : task == null ? "等待派单" :
+                deliveryStage == 0 ? "接下这单" : deliveryStage == 1 ? "前往取餐" : "前往送达";
+            var primary = TicketButton(action, 57, 635, 366, 57, () =>
             {
-                Label("暂无任务", Inset, 180, ContentWidth, 100, 22, Ink, TextAnchor.MiddleCenter);
-                return;
-            }
-            if (deliveryStage == 0 && WaitingForMapUnlock)
-            {
-                Label("暂无订单", Inset, 180, ContentWidth, 100, 22, Ink, TextAnchor.MiddleCenter);
-                return;
-            }
-            var task = ActiveDelivery;
-            if (task == null)
-            {
-                Label("请在 Inspector 配置配送任务", Inset, 120, ContentWidth, 90, 17, Ink);
-                return;
-            }
-            Label(task.title, Inset, 116, ContentWidth, 40, 21, Ink);
-            Label($"取餐：{(task.pickup ? task.pickup.name : "待设置")}\n送达：{(task.destination ? task.destination.name : "待设置")}\n报酬：{task.reward} 元",
-                Inset, 164, ContentWidth, 115, 17, Ink);
-            if (deliveryStage == 0)
-                Control("接单", Inset, 310, ContentWidth, 48, () =>
+                if (waiting) { OpenApp((int)SunShiftPhoneApp.Store); return; }
+                if (deliveryStage == 0)
                 {
                     if (!HasAvailableOrder) return;
-                    if (task.pickup == null || task.destination == null)
-                    { ShowNotification("请先设置取餐 Box 和送达 Box"); return; }
                     deliveryStage = 1;
                     UpdateDeliveryMarkers();
-                    ShowNotification("已接单，请进入取餐 Box");
                     ShowDelivery();
-                }, true);
+                    ShowNotification("已接单，请前往取餐点");
+                }
+                else if (mapUnlocked) OpenApp((int)SunShiftPhoneApp.Browser);
+                else
+                {
+                    ReturnHome();
+                    phone.SetEnlarged(false);
+                }
+            });
+            primary.interactable = waiting || (deliveryStage == 0 ? HasAvailableOrder : task != null);
+            if (waiting)
+                TicketButton("返回手机桌面", 57, 709, 366, 53, ReturnHome);
+            else if (mapUnlocked)
+                TicketButton("查看地图", 57, 709, 366, 53, () => OpenApp((int)SunShiftPhoneApp.Browser));
             else
-            {
-                Label(deliveryStage == 1 ? "进入取餐 Box 自动取餐" : "进入送达 Box 自动完成", Inset, 290, ContentWidth, 42, 17, Ink);
-                if (mapUnlocked)
-                    Control("查看地图", Inset, 345, ContentWidth, 44,
-                        () => OpenApp((int)SunShiftPhoneApp.Browser), true);
-            }
+                TicketButton("去商城查看地图", 57, 709, 366, 53, () => OpenApp((int)SunShiftPhoneApp.Store));
+            TicketLabel("靠近目标后自动取餐与送达", 57, 782, 366, 41, 15, TicketMuted, false, TextAnchor.MiddleCenter);
         }
 
         Transform DeliveryTarget => deliveryStage == 0 || ActiveDelivery == null ? null
@@ -910,15 +939,19 @@ namespace SunShift
 
         void ShowMap()
         {
-            BeginPage("城市地图");
-            var viewport = Rect(page, "Map Viewport", Inset, 113, ContentWidth, 250);
+            BeginTicketPage(mapArt, "街区地图");
+            TicketLabel("北向上 · 跟着目标标记走", 58, 172, 351, 38, 16, TicketMuted);
+            var viewport = Rect(page, "Map Viewport", 61, 233, 358, 358);
             viewport.gameObject.AddComponent<RectMask2D>();
-            var mapRect = Rect(viewport, "City Map", 0, 0, ContentWidth, 250);
+            var mapRect = Rect(viewport, "City Map", 0, 0, 358, 358);
             cityMap = mapRect.gameObject.AddComponent<SunShiftMapGraphic>();
             cityMap.raycastTarget = false;
             cityMap.ReadCity();
-            Label("N ↑", 222, 121, 35, 28, 14, new Color32(45, 70, 89, 255), TextAnchor.MiddleCenter);
-            mapInfo = Label("", Inset, 375, ContentWidth, 65, 16, Ink, TextAnchor.MiddleLeft);
+            TicketLabel("N ↑", 357, 236, 44, 35, 17, TicketOlive, true, TextAnchor.MiddleCenter);
+            mapTargetLabel = TicketLabel("", 65, 617, 169, 38, 16, TicketCream, true);
+            mapInfo = TicketLabel("", 72, 659, 334, 46, 21, TicketInk, true);
+            TicketLabel("虚线仅表示目标方向", 73, 711, 332, 35, 15, TicketMuted);
+            TicketButton("返回订单", 57, 773, 366, 54, () => OpenApp((int)SunShiftPhoneApp.Food));
             RefreshMap();
         }
 
@@ -929,22 +962,23 @@ namespace SunShift
             cityMap.SetLocation(deliveryPlayer, target);
             if (target == null || deliveryPlayer == null)
             {
-                mapInfo.text = "我的位置 · 城市地图\n蓝色为当前位置  /  北向上";
+                mapTargetLabel.text = "我的位置";
+                mapInfo.text = "接单后显示目标方向";
                 return;
             }
             Vector3 delta = target.position - deliveryPlayer.position;
             delta.y = 0;
             float bearing = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
-            string[] directions = { "北", "东北", "东", "东南", "南", "西南", "西", "西北" };
             int index = Mathf.RoundToInt(Mathf.Repeat(bearing, 360) / 45) % 8;
-            mapInfo.text = $"{(deliveryStage == 1 ? "取餐" : "送达")} · {target.name}\n{directions[index]}  ·  直线 {delta.magnitude:0.0} 米";
+            mapTargetLabel.text = deliveryStage == 1 ? "当前目标 · 取餐点" : "当前目标 · 送达点";
+            mapInfo.text = $"{Compass[index]}方向   /   直线距离 {delta.magnitude:0} m";
         }
 
-        Color Paper => lightMode ? new Color32(238, 244, 251, 255) : new Color32(18, 24, 38, 255);
-        Color Card => lightMode ? Color.white : new Color32(30, 40, 59, 255);
-        Color Ink => lightMode ? new Color32(25, 38, 59, 255) : new Color32(245, 248, 255, 255);
-        Color Muted => lightMode ? new Color32(76, 94, 122, 255) : new Color32(169, 184, 211, 255);
-        Color Accent => lightMode ? new Color32(38, 83, 194, 255) : new Color32(57, 99, 217, 255);
+        Color Paper => lightMode ? TicketCream : new Color32(48, 40, 33, 255);
+        Color Card => lightMode ? new Color32(243, 228, 199, 255) : new Color32(70, 58, 47, 255);
+        Color Ink => lightMode ? TicketInk : TicketCream;
+        Color Muted => lightMode ? TicketMuted : new Color32(201, 181, 151, 255);
+        Color Accent => new Color32(248, 191, 76, 255);
 
         public static Color LauncherColor(int index) => index == (int)SunShiftPhoneApp.Checkpoint
             ? new Color32(20, 168, 151, 255) : IconColors[index];
@@ -953,8 +987,9 @@ namespace SunShift
         {
             phone = GetComponent<SunShiftPhoneUI>();
             launcherColor = phone.screen != null ? phone.screen.color : Color.clear;
-            lightMode = PlayerPrefs.GetInt(Preferences + "Light", 0) != 0;
+            lightMode = PlayerPrefs.GetInt(Preferences + "Light", 1) != 0;
             font = SunShiftPhoneTypography.Font;
+            InstallTicketSkin();
             RefreshLocks();
             phone.AppTapped += OpenApp;
             UpdateDeliveryMarkers();
@@ -985,6 +1020,7 @@ namespace SunShift
             authoredLockStates.Clear();
             if (phone.screen != null) phone.screen.color = launcherColor;
             ClosePage();
+            RemoveTicketSkin();
             SunShiftControls.MenuOpen = false;
         }
 
@@ -996,7 +1032,6 @@ namespace SunShift
         void LateUpdate()
         {
             if (demoPopup != null) return;
-            if (SunShiftSceneTransition.IsRunning) return;
             if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
             if (SunShiftCaughtUI.IsCaught) return;
             SunShiftControls.MenuOpen = SunShiftKeySettingsUI.IsOpen || page != null || phone.IsEnlarged;
@@ -1009,6 +1044,7 @@ namespace SunShift
                     events.SetSelectedGameObject(null);
             }
             UpdateDeliveryProgress();
+            RefreshTicketSummary();
             RefreshMap();
             RefreshStoreAvailability();
             RefreshChatBadge();
@@ -1059,8 +1095,8 @@ namespace SunShift
 
         void ApplyPreferences()
         {
-            if (phone.screen != null)
-                phone.screen.color = lightMode ? new Color32(47, 69, 112, 255) : launcherColor;
+            if (phone.screen != null && ticketBoard == null)
+                phone.screen.color = lightMode ? Paper : launcherColor;
         }
 
         void OpenApp(int index)
@@ -1535,7 +1571,7 @@ namespace SunShift
             Control("下一张", 146, 355, 116, 44, () => ShowPhotos(index + 1)).interactable = index < photos.Count - 1;
         }
 
-        void BeginPage(string subtitle, Action previousPage = null)
+        void EnterPage(Action previousPage = null)
         {
             ClosePage();
             back = previousPage;
@@ -1546,6 +1582,13 @@ namespace SunShift
             var events = UnityEngine.EventSystems.EventSystem.current;
             if (events != null) events.SetSelectedGameObject(null);
             phone.LauncherVisible = false;
+            phone.ApplyLayout();
+        }
+
+        void BeginPage(string subtitle, Action previousPage = null)
+        {
+            EnterPage(previousPage);
+            if (ticketBackground != null) ticketBackground.texture = shellArt;
             AddPanel(page, Paper, true, 15);
             if (back != null) Control("〈", 14, 18, 34, 37, () => back?.Invoke());
             float titleLeft = back != null ? 57 : Inset;
@@ -1554,13 +1597,15 @@ namespace SunShift
                 ? phone.labels[appIndex].text : AppNames[appIndex];
             Label(appTitle, titleLeft, 17, 185, 42, 27, Ink);
             Label(subtitle, Inset, 68, ContentWidth, 29, 14, Muted);
-            homeButton = Control("主屏幕", 82, 466, 116, 40, () =>
-            {
-                if (current == SunShiftPhoneApp.Food) foodHomeUnread = false;
-                if (current == SunShiftPhoneApp.Chat) chatHomeUnread = false;
-                ClosePage();
-            });
+            homeButton = Control("主屏幕", 82, 466, 116, 40, ReturnHome);
             FitPage();
+        }
+
+        void ReturnHome()
+        {
+            if (current == SunShiftPhoneApp.Food) foodHomeUnread = false;
+            if (current == SunShiftPhoneApp.Chat) chatHomeUnread = false;
+            ClosePage();
         }
 
         void ClosePage()
@@ -1580,7 +1625,15 @@ namespace SunShift
             back = null;
             clock = stopwatch = cameraStatus = mapInfo = null;
             cityMap = null;
+            mapTargetLabel = null;
+            ticketPage = false;
+            if (ticketBackground != null)
+            {
+                ticketBackground.texture = homeArt;
+                ticketBackground.color = Color.white;
+            }
             phone.LauncherVisible = true;
+            if (phone.isActiveAndEnabled) phone.ApplyLayout();
             ReleaseCamera();
         }
 
@@ -1595,6 +1648,20 @@ namespace SunShift
 
         void FitPage()
         {
+            if (ticketPage)
+            {
+                FitTicketBoard(page);
+                return;
+            }
+            if (ticketBoard != null)
+            {
+                // Frame regular apps inside the same printed screen as the four illustrated pages.
+                page.anchorMin = page.anchorMax = page.pivot = new Vector2(0, 1);
+                var artScale = ticketBoard.localScale;
+                page.anchoredPosition = new Vector2(44 * artScale.x, -110 * artScale.y);
+                page.localScale = new Vector3(392f / Width * artScale.x, 392f / Width * artScale.y, 1);
+                return;
+            }
             if (phone.screen == null) return;
             var screen = phone.screen.rectTransform;
             float top = phone.showStatusBar ? phone.statusBarHeight + 3 :
@@ -1634,12 +1701,13 @@ namespace SunShift
                 events.SetSelectedGameObject(button.gameObject);
             button.targetGraphic = image;
             var colors = button.colors;
-            colors.highlightedColor = new Color(.86f, .9f, 1);
-            colors.pressedColor = new Color(.73f, .8f, .94f);
+            colors.highlightedColor = new Color(1f, .95f, .84f);
+            colors.selectedColor = new Color(1f, .88f, .6f);
+            colors.pressedColor = new Color(.87f, .76f, .6f);
             button.colors = colors;
             button.onClick.AddListener(() => click());
             if (content.Length > 0)
-                Label(content, x + 5, y, width - 10, height, 16, primary ? Color.white : Ink, TextAnchor.MiddleCenter);
+                Label(content, x + 5, y, width - 10, height, 16, primary ? (Color)TicketInk : Ink, TextAnchor.MiddleCenter);
             return button;
         }
 

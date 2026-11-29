@@ -44,46 +44,67 @@ namespace SunShift
         {
             mesh.Clear();
             var rect = rectTransform.rect;
-            Quad(mesh, rect, new Color32(250, 249, 243, 255));
+            Quad(mesh, rect, new Color32(243, 228, 199, 255));
             var center = (playerPosition + targetPosition) * .5f;
             float scale = rect.width / Mathf.Max(1, ViewWidth);
             foreach (var bounds in blocks)
             {
                 var pos = Project(bounds.center, center, scale);
-                Quad(mesh, new Rect(pos.x - bounds.size.x * scale * .5f,
+                Parcel(mesh, rect, new Rect(pos.x - bounds.size.x * scale * .5f,
                     pos.y - bounds.size.z * scale * .5f, bounds.size.x * scale,
-                    bounds.size.z * scale), new Color32(221, 233, 221, 255));
+                    bounds.size.z * scale), new Color32(220, 226, 195, 255), new Color32(169, 163, 126, 255));
             }
             foreach (var bounds in buildings)
             {
                 var pos = Project(bounds.center, center, scale);
-                Quad(mesh, new Rect(pos.x - bounds.size.x * scale * .5f,
+                Parcel(mesh, rect, new Rect(pos.x - bounds.size.x * scale * .5f,
                     pos.y - bounds.size.z * scale * .5f, bounds.size.x * scale,
-                    bounds.size.z * scale), new Color32(206, 218, 216, 255));
+                    bounds.size.z * scale), new Color32(233, 211, 163, 255), new Color32(171, 143, 104, 255));
             }
             Vector2 player = Project(playerPosition, center, scale);
             if (hasTarget)
             {
                 Vector2 target = Project(targetPosition, center, scale);
-                for (int i = 0; i < 24; i++)
-                    Disc(mesh, Vector2.Lerp(player, target, i / 24f), 1.5f, new Color32(73, 126, 229, 255));
-                Disc(mesh, target, 9, Color.white);
-                Disc(mesh, target, 6, new Color32(245, 151, 36, 255));
+                int dots = Mathf.CeilToInt(Vector2.Distance(player, target) / 9f);
+                for (int i = 1; i < dots; i++)
+                    Disc(mesh, Vector2.Lerp(player, target, (float)i / dots), 1.8f, new Color32(155, 90, 45, 255));
+                var pin = target + Vector2.up * 15;
+                var outline = new Color32(115, 78, 47, 255);
+                var fill = new Color32(248, 191, 76, 255);
+                Triangle(mesh, target, pin + new Vector2(-9, -3), pin + new Vector2(9, -3), outline);
+                Disc(mesh, pin, 10, outline);
+                Triangle(mesh, target + Vector2.up * 2, pin + new Vector2(-7, -3), pin + new Vector2(7, -3), fill);
+                Disc(mesh, pin, 8.4f, fill);
+                Disc(mesh, pin, 3f, new Color32(255, 246, 227, 255));
             }
-            Disc(mesh, player, 11, new Color32(196, 218, 255, 255));
-            Disc(mesh, player, 6, new Color32(45, 111, 235, 255));
+            Disc(mesh, player, 11, new Color32(255, 246, 227, 255));
+            Disc(mesh, player, 6, new Color32(109, 121, 81, 255));
             float angle = heading * Mathf.Deg2Rad;
             Vector2 forward = new Vector2(Mathf.Sin(angle), Mathf.Cos(angle));
             Vector2 side = new Vector2(forward.y, -forward.x);
-            int index = mesh.currentVertCount;
-            mesh.AddVert(player + forward * 17, new Color32(45, 111, 235, 255), Vector2.zero);
-            mesh.AddVert(player + forward * 8 + side * 5, new Color32(45, 111, 235, 255), Vector2.zero);
-            mesh.AddVert(player + forward * 8 - side * 5, new Color32(45, 111, 235, 255), Vector2.zero);
-            mesh.AddTriangle(index, index + 1, index + 2);
+            Triangle(mesh, player + forward * 17, player + forward * 8 + side * 5,
+                player + forward * 8 - side * 5, new Color32(109, 121, 81, 255));
         }
 
         Vector2 Project(Vector3 point, Vector3 center, float scale)
             => rectTransform.rect.center + new Vector2(point.x - center.x, point.z - center.z) * scale;
+
+        static void Parcel(VertexHelper mesh, Rect viewport, Rect parcel, Color32 fill, Color32 border)
+        {
+            if (!viewport.Overlaps(parcel)) return;
+            Quad(mesh, parcel, border);
+            if (parcel.width > 2 && parcel.height > 2)
+                Quad(mesh, Rect.MinMaxRect(parcel.xMin + 1, parcel.yMin + 1, parcel.xMax - 1, parcel.yMax - 1), fill);
+        }
+
+        static void Triangle(VertexHelper mesh, Vector2 a, Vector2 b, Vector2 c, Color32 color)
+        {
+            int i = mesh.currentVertCount;
+            mesh.AddVert(a, color, Vector2.zero);
+            mesh.AddVert(b, color, Vector2.zero);
+            mesh.AddVert(c, color, Vector2.zero);
+            mesh.AddTriangle(i, i + 1, i + 2);
+        }
 
         static void Quad(VertexHelper mesh, Rect rect, Color color)
         {

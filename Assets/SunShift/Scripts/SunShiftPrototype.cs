@@ -298,7 +298,7 @@ namespace SunShift
         }
         void OnGUI()
         {
-            if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
+            if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused || SunShiftCaughtUI.IsCaught) return;
             if(!Application.isPlaying||!enabled)return;
             if(hintStyle==null)hintStyle=new GUIStyle(GUI.skin.label){fontSize=14,alignment=TextAnchor.MiddleCenter};
             string hint=sunBlocked?"Shadow edge  ·  Move with the shadow":

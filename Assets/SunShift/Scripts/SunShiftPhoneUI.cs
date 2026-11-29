@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Events;
 using System.Collections.Generic;
 using Text = TMPro.TMP_Text;
 
@@ -105,6 +106,8 @@ namespace SunShift
 
         public event System.Action<int> AppTapped;    // 点某个 App 时回调，参数是图标序号
         internal bool LauncherVisible { get; set; } = true;
+        internal System.Action LayoutTicketSkin;
+        readonly List<KeyValuePair<Button, UnityAction>> launcherBindings = new List<KeyValuePair<Button, UnityAction>>();
 
         public bool IsEnlarged { get; private set; }  // 当前是否处于放大状态（只读，用 SetEnlarged 改）
 
@@ -117,7 +120,13 @@ namespace SunShift
         public float verticalOffset;
         float scale = 1f;
 
-        void OnEnable() { ResolveClockSunlight(); ApplyLayout(); RefreshClock(); }
+        void OnEnable()
+        {
+            BindLauncherButtons();
+            ResolveClockSunlight();
+            ApplyLayout();
+            RefreshClock();
+        }
 
         void OnValidate() { ApplyLayout(); RefreshClock(); }
 
@@ -141,7 +150,7 @@ namespace SunShift
             }
         }
 
-        void Awake()
+        void BindLauncherButtons()
         {
             if (!Application.isPlaying || tiles == null) return;
             for (int i = 0; i < tiles.Length; i++)
@@ -150,7 +159,9 @@ namespace SunShift
                 var button = tiles[i].GetComponent<Button>();
                 if (button == null) continue;
                 int index = i;
-                button.onClick.AddListener(() => Tap(index));
+                UnityAction action = () => Tap(index);
+                button.onClick.AddListener(action);
+                launcherBindings.Add(new KeyValuePair<Button, UnityAction>(button, action));
             }
         }
 
@@ -163,7 +174,7 @@ namespace SunShift
                 return;
             }
 
-            if (!SunShiftSceneTransition.IsRunning && !SunShiftPauseMenu.IsPaused && !SunShiftKeySettingsUI.IsOpen &&
+            if (!SunShiftSceneTransition.IsRunning && !SunShiftPauseMenu.IsPaused && !SunShiftCaughtUI.IsCaught && !SunShiftKeySettingsUI.IsOpen &&
                 (SunShiftControls.Down(SunShiftAction.Phone) || (!SunShiftControls.Suppressed && Input.GetKeyDown(KeyCode.Home))))
                 SetEnlarged(!IsEnlarged);
 
@@ -197,6 +208,11 @@ namespace SunShift
                     authoredCaptured = true;
                 }
                 device.localScale = authoredScale * scale;
+                if (LayoutTicketSkin != null)
+                {
+                    LayoutTicketSkin();
+                    return;
+                }
                 if (appliedLauncherVisible != LauncherVisible)
                 {
                     foreach (var item in authoredVisibility)
@@ -211,6 +227,11 @@ namespace SunShift
             device.sizeDelta = new Vector2(w, h);
             device.anchoredPosition = screenMargin;
             device.localScale = Vector3.one * (Application.isPlaying ? scale : 1f);
+            if (LayoutTicketSkin != null)
+            {
+                LayoutTicketSkin();
+                return;
+            }
 
             Corner(body, bodyRadius);
 
@@ -333,6 +354,9 @@ namespace SunShift
 
         void OnDisable()
         {
+            foreach (var binding in launcherBindings)
+                if (binding.Key != null) binding.Key.onClick.RemoveListener(binding.Value);
+            launcherBindings.Clear();
             if (!authoredCaptured) return;
             if (device != null) device.localScale = authoredScale;
             foreach (var item in authoredVisibility)

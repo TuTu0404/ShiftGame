@@ -1,30 +1,39 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace SunShift
 {
     public sealed class SunShiftCaughtUI : MonoBehaviour
     {
-        public static bool IsCaught { get; private set; }
+        static SunShiftCaughtUI owner;
+        public static bool IsCaught => owner != null;
+
         GameObject overlay;
+        Button retryButton;
+        TMP_Text checkpointStatus;
+        EventSystem events;
         float previousTimeScale;
         CursorLockMode previousCursorLock;
-        bool previousCursorVisible;
+        bool previousCursorVisible, previousNavigation;
+        int openedFrame;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetState() { IsCaught = false; }
+        static void ResetState() { owner = null; }
 
         public void Show()
         {
             if (IsCaught) return;
-            IsCaught = true;
-            previousTimeScale = Time.timeScale;
-            previousCursorLock = Cursor.lockState;
-            previousCursorVisible = Cursor.visible;
-            Time.timeScale = 0f;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            var artwork = Resources.Load<GameObject>("SunShift/Tickets/CaughtTicket");
+            if (artwork == null)
+            {
+                Debug.LogError("缺少被抓回执 CaughtTicket。", this);
+                return;
+            }
+
+            var phone = FindObjectOfType<SunShiftPhoneApps>();
+            bool hasSave = phone != null && phone.HasCheckpoint;
             overlay = new GameObject("CaughtPopup", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = overlay.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -32,67 +41,84 @@ namespace SunShift
             var scaler = overlay.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
-            var shade = new GameObject("Backdrop", typeof(RectTransform), typeof(Image));
-            shade.transform.SetParent(overlay.transform, false);
-            var rect = shade.GetComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-            shade.GetComponent<Image>().color = new Color(0f, 0f, 0f, .8f);
-            Label(overlay.transform, "被抓住了", new Vector2(0, 50), new Vector2(500, 80), 42);
-            var buttonObject = new GameObject("Restart", typeof(RectTransform), typeof(Image), typeof(Button));
-            buttonObject.transform.SetParent(overlay.transform, false);
-            var buttonRect = buttonObject.GetComponent<RectTransform>();
-            buttonRect.sizeDelta = new Vector2(260, 64);
-            buttonRect.anchoredPosition = new Vector2(0, -50);
-            buttonObject.GetComponent<Image>().color = new Color(.18f, .35f, .5f);
-            var button = buttonObject.GetComponent<Button>();
-            button.onClick.AddListener(Restart);
-            var phone = FindObjectOfType<SunShiftPhoneApps>();
-            Label(buttonObject.transform, phone != null && phone.HasCheckpoint ? "读取井盖存档" : "返回起点",
-                Vector2.zero, buttonRect.sizeDelta, 26);
-            if (UnityEngine.EventSystems.EventSystem.current == null)
-                new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityEngine.EventSystems.StandaloneInputModule));
-            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(buttonObject);
+            scaler.matchWidthOrHeight = .5f;
+
+            var backdrop = SunShiftMenuTicket.Backdrop(overlay.transform, "Caught Backdrop", .76f);
+            var paper = Instantiate(artwork, backdrop, false).transform;
+            SunShiftMenuTicket.Label(paper, "骑手回执", 57, 6, 93, 27, 15, SunShiftMenuTicket.Cream, true);
+            SunShiftMenuTicket.Label(paper, "被抓住了！", 28, 41, 251, 60, 42, new Color32(120, 59, 40, 255), true);
+            SunShiftMenuTicket.Label(paper, "躲进阴影，就能甩开路人。", 30, 100, 247, 29, 17, SunShiftMenuTicket.Ink);
+            retryButton = SunShiftMenuTicket.Action(paper, hasSave ? "从井盖继续" : "返回起点",
+                new Rect(25, 145, 388, 66), 26, 0, Restart);
+            SunShiftMenuTicket.Navigation(retryButton);
+            checkpointStatus = SunShiftMenuTicket.Label(paper,
+                hasSave ? "将恢复最近一次井盖存档。" : "尚无井盖存档，将从本次起点出发。",
+                30, 246, 269, 26, 14, SunShiftMenuTicket.Muted);
+            SunShiftMenuTicket.Label(paper, "回车 / A 确认", 297, 246, 108, 26, 13,
+                SunShiftMenuTicket.Muted, false, TextAlignmentOptions.MidlineRight);
+
+            events = EventSystem.current;
+            if (events == null)
+                events = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule)).GetComponent<EventSystem>();
+            previousNavigation = events.sendNavigationEvents || SunShiftControls.PhoneGamepadFocus;
+            previousTimeScale = Time.timeScale;
+            previousCursorLock = Cursor.lockState;
+            previousCursorVisible = Cursor.visible;
+            owner = this;
+            openedFrame = Time.frameCount;
+            Time.timeScale = 0f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            SunShiftControls.SuppressFrame();
+            FocusRetry();
         }
 
-        static void Label(Transform parent, string text, Vector2 position, Vector2 size, float fontSize)
+        void Update()
         {
-            var obj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            obj.transform.SetParent(parent, false);
-            var rect = obj.GetComponent<RectTransform>();
-            rect.sizeDelta = size;
-            rect.anchoredPosition = position;
-            var label = obj.GetComponent<TextMeshProUGUI>();
-            label.font = SunShiftPhoneTypography.Font;
-            label.text = text;
-            label.fontSize = fontSize;
-            label.alignment = TextAlignmentOptions.Center;
-            label.raycastTarget = false;
+            if (owner == this) FocusRetry();
+        }
+
+        void FocusRetry()
+        {
+            if (events == null) return;
+            events.sendNavigationEvents = true;
+            if (events.currentSelectedGameObject != retryButton.gameObject)
+                events.SetSelectedGameObject(retryButton.gameObject);
         }
 
         public void Restart()
         {
+            if (owner != this || Time.frameCount == openedFrame) return;
             var phone = FindObjectOfType<SunShiftPhoneApps>();
-            if (phone != null && phone.RestoreLastCheckpoint())
+            if (phone == null || !phone.RestoreLastCheckpoint())
             {
-                Physics.SyncTransforms();
-                Restore();
+                checkpointStatus.text = "恢复失败，请重试。";
                 return;
             }
-            Debug.LogWarning("无法恢复井盖存档，请检查玩家和手机引用。", this);
+            Physics.SyncTransforms();
+            Restore();
         }
 
         void Restore()
         {
-            if (overlay == null) return;
-            Destroy(overlay);
+            if (owner != this) return;
+            owner = null;
+            if (events != null)
+            {
+                events.SetSelectedGameObject(null);
+                events.sendNavigationEvents = previousNavigation;
+            }
+            if (overlay != null)
+            {
+                overlay.SetActive(false);
+                Destroy(overlay);
+            }
             Time.timeScale = previousTimeScale;
             Cursor.lockState = previousCursorLock;
             Cursor.visible = previousCursorVisible;
-            IsCaught = false;
+            SunShiftControls.SuppressFrame();
         }
 
-        void OnDestroy() { Restore(); }
+        void OnDisable() { Restore(); }
     }
 }

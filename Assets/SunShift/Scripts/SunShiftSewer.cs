@@ -246,7 +246,7 @@ namespace SunShift
 
         void OnGUI()
         {
-            if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused) return;
+            if (SunShiftSceneTransition.IsRunning || SunShiftPauseMenu.IsPaused || SunShiftCaughtUI.IsCaught) return;
             if (!Application.isPlaying) return;
             string hint = null;
             if (phase == Phase.Closed && PlayerNear())
