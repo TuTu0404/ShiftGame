@@ -118,7 +118,7 @@ namespace SunShift
             foreach (var product in s.products)
             {
                 SetStoreProduct(product);
-                view.Bind(product.buy,() => { PurchaseApp(product.app); ShowStore(); });
+                view.Bind(product.buy,() => { if (PurchaseApp(product.app)) OpenApp((int)product.app); else ShowStore(); });
             }
         }
 

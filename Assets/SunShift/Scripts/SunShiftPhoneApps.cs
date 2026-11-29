@@ -1334,14 +1334,14 @@ namespace SunShift
             followUp.maxVisibleCharacters = int.MaxValue;
             if (followUpShown[contact])
             {
-                if (contact == ShadowLessonContact) ShowShadowLessonMapReply();
+                if (contact == ShadowLessonContact) ShowShadowLessonMapReply(layout);
                 return;
             }
             followUpShown[contact] = true;
             PromoteConversation(contact);
             StartCoroutine(RevealChatMessage(followUp, visit, () =>
             {
-                if (contact == ShadowLessonContact && visit == chatVisit) ShowShadowLessonMapReply();
+                if (contact == ShadowLessonContact && visit == chatVisit) ShowShadowLessonMapReply(layout);
                 if (contact != 0 || endingReceived) { SaveProgress(); return; }
                 introductionOrderReleased = true;
                 pendingOrderNotice = HasAvailableOrder;
@@ -1351,10 +1351,43 @@ namespace SunShift
             }));
         }
 
-        void ShowShadowLessonMapReply()
+        void ShowShadowLessonMapReply(SunShiftPhoneAppLayout layout)
         {
-            Control("[前往地图软件]", Inset, 383, ContentWidth, 57,
-                () => OpenApp((int)SunShiftPhoneApp.Browser), true);
+            var existing = layout.ActiveState.Find("Map Reply Shortcut");
+            if (existing != null) return;
+            var state = Array.Find(layout.states, s => s.key == "yuxia");
+            foreach (var elementName in new[] { "回复区分隔", "回复区说明", "回复便签底影", "回复便签", "寄出回复" })
+            {
+                var original = state.root.Find(elementName);
+                if (original == null) continue;
+                var decoration = Instantiate(original.gameObject, layout.ActiveState, false);
+                decoration.name = "Map Reply " + elementName;
+                decoration.SetActive(true);
+                foreach (var graphic in decoration.GetComponentsInChildren<Graphic>(true))
+                    graphic.raycastTarget = false;
+            }
+            var template = Array.Find(state.root.GetComponentsInChildren<Button>(true),
+                b => b.name == "点此发送预设回复");
+            var button = Instantiate(template, layout.ActiveState, false);
+            button.name = "Map Reply Shortcut";
+            button.onClick = new Button.ButtonClickedEvent();
+            button.onClick.AddListener(() => OpenApp((int)SunShiftPhoneApp.Browser));
+            button.interactable = true;
+            foreach (var label in button.GetComponentsInChildren<TMP_Text>(true))
+                label.text = "[前往地图软件]";
+            button.gameObject.SetActive(true);
+            var textTemplate = Array.Find(state.root.GetComponentsInChildren<TMP_Text>(true),
+                t => t.name == "预设回复");
+            if (textTemplate != null)
+            {
+                var replyText = Instantiate(textTemplate, layout.ActiveState, false);
+                replyText.name = "Map Reply Text";
+                replyText.text = "[前往地图软件]";
+                replyText.maxVisibleCharacters = int.MaxValue;
+                replyText.raycastTarget = false;
+                replyText.gameObject.SetActive(true);
+                replyText.transform.SetAsLastSibling();
+            }
         }
 
         IEnumerator ShowShadowLessonAfterDelay()
