@@ -123,7 +123,7 @@ namespace SunShift.Editor
 
             ui.useScriptLayout = true;
             ui.ApplyLayout();
-            if (ui.GetComponent<SunShiftPhoneApps>() != null) InstallApps(ui);
+            InstallApps(ui);
             EditorUtility.SetDirty(ui);
             EditorSceneManager.MarkSceneDirty(ui.gameObject.scene);
             Selection.activeGameObject = ui.gameObject;
@@ -149,8 +149,13 @@ namespace SunShift.Editor
             const string action = "Install Phone Apps";
             Undo.SetCurrentGroupName(action);
             Undo.RegisterFullObjectHierarchyUndo(ui.gameObject, action);
-            if (ui.GetComponent<SunShiftPhoneApps>() == null)
-                Undo.AddComponent<SunShiftPhoneApps>(ui.gameObject);
+            var apps = ui.GetComponent<SunShiftPhoneApps>();
+            if (apps == null) apps = Undo.AddComponent<SunShiftPhoneApps>(ui.gameObject);
+            if (apps.HasAuthoredTicketHome)
+            {
+                SunShiftPhonePagesBuilder.EnsurePages(apps);
+                return;
+            }
 
             int count = Mathf.Min(ui.tiles.Length, SunShiftPhoneApps.LauncherLabels.Length);
             ui.launcherAppCount = count;
@@ -203,8 +208,18 @@ namespace SunShift.Editor
             }
 
             ui.ApplyLayout();
-            ui.GetComponent<SunShiftPhoneApps>().RefreshLocks();
+            MaterializeTickets(apps);
             EditorSceneManager.MarkSceneDirty(ui.gameObject.scene);
+        }
+
+        // Upgrade an existing phone in place, keeping its scene references and delivery data.
+        public static void MaterializeTickets(SunShiftPhoneApps apps)
+        {
+            if (apps == null || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            apps.BakeTicketHome();
+            SunShiftPhonePagesBuilder.EnsurePages(apps);
+            EditorUtility.SetDirty(apps);
+            EditorSceneManager.MarkSceneDirty(apps.gameObject.scene);
         }
 
         // ---------- helpers ----------

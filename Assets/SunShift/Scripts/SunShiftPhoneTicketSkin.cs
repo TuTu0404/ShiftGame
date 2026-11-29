@@ -15,13 +15,16 @@ namespace SunShift
         static readonly Color32 TicketMuted = new Color32(121, 95, 72, 255);
         static readonly Color32 TicketCream = new Color32(255, 244, 220, 255);
         static readonly string[] Compass = { "北", "东北", "东", "东南", "南", "西南", "西", "西北" };
-        RectTransform ticketBoard, launcherOverlay, sizeHint;
-        TMP_Text sizeKey, sizeAction, launcherHint;
+        [SerializeField, HideInInspector] bool authoredTicketHome;
+        [SerializeField, HideInInspector] RectTransform ticketBoard, launcherOverlay, sizeHint;
+        [SerializeField, HideInInspector] TMP_Text sizeKey, sizeAction, launcherHint;
+        [SerializeField, HideInInspector] Button deliveryNotice;
+        [SerializeField, HideInInspector] RawImage ticketBackground;
+        [SerializeField, HideInInspector] TMP_Text orderSummary, orderReward, orderDetail, shiftCaption;
+        public bool HasAuthoredTicketHome => authoredTicketHome && ticketBoard != null;
         readonly List<Graphic> hiddenChrome = new List<Graphic>();
-        RawImage ticketBackground;
-        Texture2D homeArt, shellArt, orderArt, mapArt, storeArt;
-        TMP_Text orderSummary, orderReward, orderDetail, shiftCaption, mapTargetLabel;
-        bool ticketPage;
+        Texture2D homeArt, shellArt;
+        TMP_Text mapTargetLabel;
         DeliveryTask summaryTask;
         int summaryStage = -1, shiftPeriod = -1;
         readonly bool?[] displayedLock = new bool?[11];
@@ -29,12 +32,33 @@ namespace SunShift
 
         void InstallTicketSkin()
         {
-            if (!Application.isPlaying || phone.device == null || ticketBoard != null) return;
-            homeArt = Resources.Load<Texture2D>(ArtDirectory + "Home");
+            if (!Application.isPlaying || phone.device == null) return;
+            LoadTicketArtwork();
+            if (ticketBoard == null) CreateTicketHome();
+            ticketBoard.gameObject.SetActive(true);
+            ticketBackground.texture = homeArt;
+            deliveryNotice.onClick.RemoveListener(OpenTicketOrder);
+            deliveryNotice.onClick.AddListener(OpenTicketOrder);
+            hintBinding = null;
+            RefreshTicketSummary();
+            phone.LayoutTicketSkin = LayoutTicketPhone;
+            phone.ApplyLayout();
+        }
+
+        void OpenTicketOrder() => OpenApp((int)SunShiftPhoneApp.Food);
+
+        void LoadTicketArtwork()
+        {
+            homeArt = HasAuthoredTicketHome && ticketBackground.texture is Texture2D authoredHome
+                ? authoredHome : Resources.Load<Texture2D>(ArtDirectory + "Home");
             shellArt = Resources.Load<Texture2D>(ArtDirectory + "Shell");
-            orderArt = Resources.Load<Texture2D>(ArtDirectory + "Order");
-            mapArt = Resources.Load<Texture2D>(ArtDirectory + "Map");
-            storeArt = Resources.Load<Texture2D>(ArtDirectory + "Store");
+        }
+
+        void CreateTicketHome()
+        {
+            authoredTicketHome = false;
+            summaryStage = shiftPeriod = -1;
+            Array.Clear(displayedLock, 0, displayedLock.Length);
             ticketBoard = Rect(phone.device, "Courier Phone Skin", 0, 0, ArtWidth, ArtHeight);
             ticketBoard.SetAsFirstSibling();
             ticketBackground = ticketBoard.gameObject.AddComponent<RawImage>();
@@ -57,8 +81,14 @@ namespace SunShift
             orderSummary = NewTicketLabel(launcherOverlay, "", 79, 698, 174, 41, 20, TicketInk, true);
             orderReward = NewTicketLabel(launcherOverlay, "", 272, 697, 125, 41, 22, TicketOlive, true, TextAnchor.MiddleRight);
             orderDetail = NewTicketLabel(launcherOverlay, "", 79, 738, 318, 41, 17, TicketMuted, false);
-            AddTicketHit(launcherOverlay, "配送提醒", 50, 682, 380, 118, () => OpenApp((int)SunShiftPhoneApp.Food));
-            RefreshTicketSummary();
+            deliveryNotice = AddTicketHit(launcherOverlay, "配送提醒", 50, 682, 380, 118, null);
+            sizeKey.name = "快捷键";
+            sizeAction.name = "按键操作";
+            shiftCaption.name = "配送时段";
+            orderSummary.name = "订单状态";
+            orderReward.name = "订单报酬";
+            orderDetail.name = "订单说明";
+            launcherHint.name = "收起手机提示";
             HideNativeChrome();
             for (int i = 0; i < phone.tiles.Length; i++)
             {
@@ -87,14 +117,64 @@ namespace SunShift
             if (phone.launcherTime != null) FormatTicketText(phone.launcherTime, 70, TicketInk, true, TextAnchor.MiddleLeft);
             if (phone.statusTime != null) FormatTicketText(phone.statusTime, 14, TicketInk, true, TextAnchor.MiddleLeft);
             if (phone.statusBattery != null) FormatTicketText(phone.statusBattery, 14, TicketInk, true, TextAnchor.MiddleRight);
-            phone.LayoutTicketSkin = LayoutTicketPhone;
-            phone.ApplyLayout();
         }
+
+#if UNITY_EDITOR
+        public void BakeTicketHome()
+        {
+            if (Application.isPlaying || HasAuthoredTicketHome) return;
+            phone = GetComponent<SunShiftPhoneUI>();
+            if (phone == null || phone.device == null) return;
+            const string undoName = "保存手机桌面";
+            UnityEditor.Undo.RegisterFullObjectHierarchyUndo(phone.gameObject, undoName);
+            phone.ApplyLayout();
+            phone.useScriptLayout = false;
+            font = SunShiftPhoneTypography.Font;
+            LoadTicketArtwork();
+            CreateTicketHome();
+            UnityEditor.Undo.RegisterCreatedObjectUndo(ticketBoard.gameObject, undoName);
+            UnityEditor.Undo.RegisterCreatedObjectUndo(sizeHint.gameObject, undoName);
+            FitTicketBoard(ticketBoard);
+            PositionTicketWidgets(true);
+            PositionSizeHint();
+            RefreshTicketSummary();
+            RefreshLocks();
+            authoredTicketHome = true;
+            // Selectable fades are transient. Make the current state visible immediately in the editor.
+            for (int i = 0; i < Mathf.Min(phone.tiles.Length, AppNames.Length); i++)
+                if (phone.tiles[i] != null && phone.tiles[i].TryGetComponent<Button>(out var button))
+                    phone.tiles[i].CrossFadeColor(button.colors.normalColor, 0, true, true);
+            LayoutTicketPhone();
+            UnityEditor.EditorUtility.SetDirty(this);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
+
+        public void SetTicketHomePreview(bool visible)
+        {
+            if (Application.isPlaying || !HasAuthoredTicketHome) return;
+            ticketBoard.gameObject.SetActive(visible);
+            sizeHint.gameObject.SetActive(visible && sizeHint.localScale.x > 0);
+        }
+
+        public void RefreshTicketHomePreview()
+        {
+            if (Application.isPlaying || !HasAuthoredTicketHome) return;
+            phone = GetComponent<SunShiftPhoneUI>();
+            summaryStage = -1;
+            RefreshTicketSummary();
+            RefreshLocks();
+            RefreshSizeHintBinding();
+        }
+#endif
 
         void RemoveTicketSkin()
         {
             phone.LayoutTicketSkin = null;
             if (ticketBoard == null) return;
+            if (deliveryNotice != null) deliveryNotice.onClick.RemoveListener(OpenTicketOrder);
+            summaryStage = shiftPeriod = -1;
+            Array.Clear(displayedLock, 0, displayedLock.Length);
+            if (HasAuthoredTicketHome) return;
             ticketBoard.gameObject.SetActive(false);
             Destroy(ticketBoard.gameObject);
             if (sizeHint != null)
@@ -104,8 +184,6 @@ namespace SunShift
             }
             ticketBoard = null;
             ticketBackground = null;
-            summaryStage = shiftPeriod = -1;
-            Array.Clear(displayedLock, 0, displayedLock.Length);
             foreach (var graphic in hiddenChrome)
                 if (graphic != null) graphic.enabled = true;
             hiddenChrome.Clear();
@@ -146,9 +224,12 @@ namespace SunShift
                 glyph.enabled = !unlocked;
                 glyph.color = TicketInk;
                 glyph.SetLocked(!unlocked);
-                glyph.rectTransform.anchorMin = new Vector2(.68f, .62f);
-                glyph.rectTransform.anchorMax = Vector2.one * .99f;
-                glyph.rectTransform.offsetMin = glyph.rectTransform.offsetMax = Vector2.zero;
+                if (!HasAuthoredTicketHome)
+                {
+                    glyph.rectTransform.anchorMin = new Vector2(.68f, .62f);
+                    glyph.rectTransform.anchorMax = Vector2.one * .99f;
+                    glyph.rectTransform.offsetMin = glyph.rectTransform.offsetMax = Vector2.zero;
+                }
             }
         }
 
@@ -183,25 +264,39 @@ namespace SunShift
 
         void LayoutTicketPhone()
         {
-            FitTicketBoard(ticketBoard);
+            if (!HasAuthoredTicketHome)
+            {
+                FitTicketBoard(ticketBoard);
+                PositionTicketWidgets(false);
+                PositionSizeHint();
+            }
             LayoutSizeHint();
             bool home = phone.LauncherVisible;
             launcherOverlay.gameObject.SetActive(home);
-            LayoutWidget(phone.statusTime, 55, 66, 85, 29, phone.showStatusBar);
-            LayoutWidget(phone.statusBattery, 340, 66, 85, 29, phone.showStatusBar);
-            LayoutWidget(phone.launcherTime, 68, 107, 213, 97, home);
             launcherHint.gameObject.SetActive(phone.IsEnlarged);
+        }
+
+        void PositionTicketWidgets(bool bake)
+        {
+            LayoutWidget(phone.statusTime, 55, 66, 85, 29, phone.showStatusBar, bake ? ticketBoard : null);
+            LayoutWidget(phone.statusBattery, 340, 66, 85, 29, phone.showStatusBar, bake ? ticketBoard : null);
+            bool home = phone.LauncherVisible;
+            LayoutWidget(phone.launcherTime, 68, 107, 213, 97, home, bake ? launcherOverlay : null);
             for (int i = 0; i < Mathf.Min(AppNames.Length, phone.tiles.Length); i++)
             {
                 int x = 55 + i % 4 * 96, y = 310 + i / 4 * 112;
-                LayoutWidget(phone.tiles[i], x, y, 80, 92, home);
-                if (i < phone.labels.Length) LayoutWidget(phone.labels[i], x - 5, y + 70, 90, 29, home && phone.showLabels);
+                var tile = phone.tiles[i];
+                if (tile == null) continue;
+                LayoutWidget(tile, x, y, 80, 92, home, bake ? launcherOverlay : null);
+                if (i < phone.labels.Length)
+                    LayoutWidget(phone.labels[i], bake ? -5 : x - 5, bake ? 70 : y + 70, 90, 29,
+                        home && phone.showLabels, bake ? tile.rectTransform : null);
             }
         }
 
         KeyCode? hintBinding;
 
-        void LayoutSizeHint()
+        void PositionSizeHint()
         {
             var host = (RectTransform)sizeHint.parent;
             Vector2 corner = host.InverseTransformPoint(phone.device.TransformPoint(phone.device.rect.min));
@@ -209,11 +304,19 @@ namespace SunShift
             float scale = Mathf.Clamp01(Mathf.Min(phone.device.rect.width / 320f, (margin.y - 4f) / 51f));
             sizeHint.localScale = Vector3.one * scale;
             sizeHint.anchoredPosition = margin + new Vector2(2, -6) * scale;
-            bool visible = scale > 0 && !phone.IsEnlarged && !SunShiftSceneTransition.IsRunning && !SunShiftPauseMenu.IsPaused &&
+        }
+
+        void LayoutSizeHint()
+        {
+            bool visible = sizeHint.localScale.x > 0 && !phone.IsEnlarged && !SunShiftSceneTransition.IsRunning && !SunShiftPauseMenu.IsPaused &&
                 !SunShiftCaughtUI.IsCaught && !SunShiftKeySettingsUI.IsOpen;
             if (sizeHint.gameObject.activeSelf != visible) sizeHint.gameObject.SetActive(visible);
+            RefreshSizeHintBinding();
+        }
 
-            var binding = SunShiftControls.Binding(SunShiftAction.Phone, SunShiftControls.GamepadActive);
+        void RefreshSizeHintBinding()
+        {
+            var binding = SunShiftControls.Binding(SunShiftAction.Phone, Application.isPlaying && SunShiftControls.GamepadActive);
             if (binding == hintBinding) return;
             hintBinding = binding;
             string key = SunShiftControls.KeyLabel(binding);
@@ -223,40 +326,21 @@ namespace SunShift
             launcherHint.text = binding == KeyCode.None || binding == KeyCode.Home ? "HOME  收起手机" : key + " / HOME  收起手机";
         }
 
-        void LayoutWidget(Graphic graphic, float x, float y, float w, float h, bool visible)
+        void LayoutWidget(Graphic graphic, float x, float y, float w, float h, bool visible, RectTransform authoredParent)
         {
             if (graphic == null) return;
             if (graphic.gameObject.activeSelf != visible) graphic.gameObject.SetActive(visible);
-            if (!visible) return;
             var rect = graphic.rectTransform;
-            Vector3 scale = ticketBoard.localScale;
+#if UNITY_EDITOR
+            if (authoredParent != null)
+                UnityEditor.Undo.SetTransformParent(rect, authoredParent, "保存手机桌面");
+#endif
+            Vector3 scale = authoredParent == null ? ticketBoard.localScale : Vector3.one;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
             rect.anchoredPosition = new Vector2(x * scale.x, -y * scale.y);
             rect.sizeDelta = new Vector2(w, h);
             rect.localScale = scale;
         }
-
-        void BeginTicketPage(Texture texture, string title)
-        {
-            EnterPage();
-            ticketPage = true;
-            if (ticketBackground != null)
-            {
-                ticketBackground.texture = texture;
-                ticketBackground.color = lightMode ? Color.white : new Color32(86, 78, 71, 255);
-            }
-            FitTicketBoard(page);
-            var blocker = page.gameObject.AddComponent<Image>();
-            blocker.color = Color.clear;
-            blocker.raycastTarget = true;
-            homeButton = AddTicketHit(page, "返回手机桌面", 54, 116, 253, 58, ReturnHome);
-            TicketLabel("‹", 59, 113, 34, 53, 33, TicketCream, true, TextAnchor.MiddleCenter);
-            TicketLabel(title, 110, 115, 265, 56, 29, TicketInk, true);
-        }
-
-        TMP_Text TicketLabel(string value, float x, float y, float w, float h, int size, Color color,
-            bool bold = false, TextAnchor align = TextAnchor.MiddleLeft) =>
-            NewTicketLabel(page, value, x, y, w, h, size, TicketTextColor(color), bold, align);
 
         Color TicketTextColor(Color color)
         {
@@ -289,36 +373,6 @@ namespace SunShift
             label.raycastTarget = false;
         }
 
-        Button TicketButton(string value, float x, float y, float w, float h, Action click, int size = 24, Color? color = null)
-        {
-            var button = AddTicketHit(page, value, x, y, w, h, click);
-            TicketLabel(value, x, y - 1, w, h, size, color ?? TicketInk, true, TextAnchor.MiddleCenter);
-            return button;
-        }
-
-        void StorePriceTag(float y, bool owned, bool affordable, Action purchase)
-        {
-            // The printed tag leans slightly up to the right. Its ink and paper both follow the actual wallet state.
-            var tag = Rect(page, "购买状态价签", 306.5f, y + 1.5f, 96f, 33f);
-            tag.localRotation = Quaternion.Euler(0, 0, 1.2f);
-            Color edge = owned || affordable ? new Color32(105, 121, 84, 255) : new Color32(164, 139, 110, 255);
-            var border = tag.gameObject.AddComponent<Image>();
-            border.color = edge;
-            border.raycastTarget = false;
-            var paper = Rect(tag, "价签纸", 1.6f, 1.6f, 92.8f, 29.8f).gameObject.AddComponent<Image>();
-            paper.color = owned ? edge : affordable ? new Color32(225, 230, 199, 255) : new Color32(227, 213, 190, 255);
-            paper.raycastTarget = false;
-
-            string label = owned ? "已解锁" : affordable ? "解锁" : "不足";
-            var button = AddTicketHit(page, label, 304, y - 3, 101, 40, purchase);
-            var colors = button.colors;
-            colors.disabledColor = Color.clear;
-            button.colors = colors;
-            button.interactable = affordable && !owned;
-            NewTicketLabel(page, label, 307, y - 2, 94, 38, 18,
-                owned ? TicketCream : affordable ? TicketOlive : TicketMuted, true, TextAnchor.MiddleCenter);
-        }
-
         Button AddTicketHit(Transform parent, string name, float x, float y, float w, float h, Action click)
         {
             var rect = Rect(parent, name, x, y, w, h);
@@ -326,7 +380,7 @@ namespace SunShift
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             SetHitColors(button, Color.clear);
-            button.onClick.AddListener(() => click());
+            if (click != null) button.onClick.AddListener(() => click());
             return button;
         }
 

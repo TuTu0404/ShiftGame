@@ -8,6 +8,7 @@ namespace SunShift
     public sealed class SunShiftPhoneGamepadNavigation : MonoBehaviour
     {
         SunShiftPhoneUI phone;
+        SunShiftPhoneApps apps;
         EventSystem ownedEvents;
         bool previousNavigation;
         float nextMove;
@@ -15,7 +16,11 @@ namespace SunShift
         Selectable highlighted;
         Outline highlight;
 
-        void Awake() { phone = GetComponent<SunShiftPhoneUI>(); }
+        void Awake()
+        {
+            phone = GetComponent<SunShiftPhoneUI>();
+            apps = GetComponent<SunShiftPhoneApps>();
+        }
 
         void Update()
         {
@@ -48,9 +53,7 @@ namespace SunShift
             }
             SunShiftControls.PhoneGamepadFocus = true;
             events.sendNavigationEvents = false;
-            Transform area = phone.device;
-            foreach (Transform child in phone.device)
-                if (child.name == "Phone App Page" && child.gameObject.activeInHierarchy) area = child;
+            Transform area = apps != null && apps.NavigationArea != null ? apps.NavigationArea : phone.device;
             var current = events.currentSelectedGameObject != null
                 ? events.currentSelectedGameObject.GetComponent<Selectable>() : null;
             if (current == null || !current.IsActive() || !current.IsInteractable() || !current.transform.IsChildOf(area))

@@ -21,6 +21,7 @@ namespace SunShift
             blocks.Clear();
             foreach (var renderer in FindObjectsOfType<MeshRenderer>())
             {
+                if (!Application.isPlaying && renderer.gameObject.scene != gameObject.scene) continue;
                 var bounds = renderer.bounds;
                 if (renderer.name.StartsWith("Block_") && renderer.name.Contains("Ground"))
                     blocks.Add(bounds);
